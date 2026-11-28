@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-    Build and run tests\deps-smoke against the installed dependencies, once
-    per configuration, and check that each configuration loads the matching
-    (debug or release) DLLs.
+    Build and run the programs in tests\deps-smoke against the installed
+    dependencies, once per configuration, and check that each configuration
+    loads the matching (debug or release) DLLs.
 
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-deps-smoke.ps1
@@ -28,8 +28,29 @@ function Invoke-Checked([string]$Exe, [string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$Exe failed with exit code $LASTEXITCODE" }
 }
 
-$pkgconf = Join-Path $InstallRoot "$Triplet\tools\pkgconf\pkgconf.exe"
 $failed = @()
+
+# Host tools that Inkscape's build and runtime need.
+$tools = Join-Path $InstallRoot "$Triplet\tools"
+$expectedTools = @(
+    'pkgconf\pkgconf.exe',
+    'glib\glib-compile-schemas.exe', 'glib\glib-compile-resources.exe', 'glib\gdbus.exe',
+    'glib\gspawn-win64-helper.exe', 'glib\gspawn-win64-helper-console.exe'
+)
+$debugTools = Join-Path $InstallRoot "$Triplet\debug\tools"
+$expectedDebugTools = @('glib\gspawn-win64-helper.exe', 'glib\gspawn-win64-helper-console.exe')
+foreach ($t in $expectedTools) {
+    if (Test-Path (Join-Path $tools $t)) { Write-Host "tool ok: $t" }
+    else { Write-Host "MISSING TOOL: $t"; $failed += "tool $t" }
+}
+foreach ($t in $expectedDebugTools) {
+    if (Test-Path (Join-Path $debugTools $t)) { Write-Host "debug tool ok: $t" }
+    else { Write-Host "MISSING DEBUG TOOL: $t"; $failed += "debug tool $t" }
+}
+
+$pkgconf = Join-Path $tools 'pkgconf\pkgconf.exe'
+$releaseBin = Join-Path $InstallRoot "$Triplet\bin"
+$debugBin = Join-Path $InstallRoot "$Triplet\debug\bin"
 foreach ($cfg in $Configurations) {
     Write-Host "==> $cfg"
     $build = Join-Path $BuildRoot $cfg
@@ -40,25 +61,26 @@ foreach ($cfg in $Configurations) {
         "-DPKG_CONFIG_EXECUTABLE=$pkgconf", '--fresh')
     Invoke-Checked cmake @('--build', $build)
 
-    $exe = Join-Path $build 'deps_smoke.exe'
-    & $exe
-    if ($LASTEXITCODE -ne 0) { $failed += "$cfg run"; continue }
+    foreach ($exe in Get-ChildItem $build -Filter 'smoke_*.exe') {
+        Write-Host "--> $cfg $($exe.Name)"
+        & $exe.FullName
+        if ($LASTEXITCODE -ne 0) { $failed += "$cfg $($exe.Name)"; continue }
 
-    # Every vcpkg DLL the program loads must come from the matching variant.
-    $releaseBin = (Join-Path $InstallRoot "$Triplet\bin").ToLower()
-    $debugBin = (Join-Path $InstallRoot "$Triplet\debug\bin").ToLower()
-    # A DLL that exists only in the other variant's bin folder means the wrong
-    # variant was linked. DLLs with the same name in both folders can't be told apart.
-    $deps = (& dumpbin /dependents $exe) | Where-Object { $_ -match '^\s+\S+\.dll$' } | ForEach-Object { $_.Trim() }
-    $wrong = @()
-    foreach ($dll in $deps) {
-        $inRelease = Test-Path (Join-Path $releaseBin $dll)
-        $inDebug = Test-Path (Join-Path $debugBin $dll)
-        if ($cfg -eq 'Debug' -and $inRelease -and -not $inDebug) { $wrong += $dll }
-        if ($cfg -ne 'Debug' -and $inDebug -and -not $inRelease) { $wrong += $dll }
+        # A DLL that exists only in the other variant's bin folder means the
+        # wrong variant was linked. DLLs with the same name in both folders
+        # can't be told apart.
+        $deps = (& dumpbin /dependents $exe.FullName) | Where-Object { $_ -match '^\s+\S+\.dll$' } |
+            ForEach-Object { $_.Trim() }
+        $wrong = @()
+        foreach ($dll in $deps) {
+            $inRelease = Test-Path (Join-Path $releaseBin $dll)
+            $inDebug = Test-Path (Join-Path $debugBin $dll)
+            if ($cfg -eq 'Debug' -and $inRelease -and -not $inDebug) { $wrong += $dll }
+            if ($cfg -ne 'Debug' -and $inDebug -and -not $inRelease) { $wrong += $dll }
+        }
+        Write-Host ("    direct DLL dependencies: {0}" -f ($deps -join ', '))
+        if ($wrong) { Write-Host "    WRONG VARIANT: $($wrong -join ', ')"; $failed += "$cfg $($exe.Name) variant" }
     }
-    Write-Host ("    direct DLL dependencies: {0}" -f ($deps -join ', '))
-    if ($wrong) { Write-Host "    WRONG VARIANT: $($wrong -join ', ')"; $failed += "$cfg variant" }
 }
 
 if ($failed) { Write-Host "FAILED: $($failed -join ', ')"; exit 1 }

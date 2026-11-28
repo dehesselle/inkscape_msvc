@@ -1,14 +1,43 @@
 cmake_minimum_required(VERSION 3.24)
-project(deps_smoke C)
+project(deps_smoke C CXX)
 
-# Links the dependencies the way Inkscape finds them: pkg-config modules plus
-# CMake's FindIconv and FindIntl.
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(MSVC)
+    add_compile_options(/utf-8)
+endif()
+
+# Each smoke_* program covers one layer of the dependencies. The libraries are
+# found the way Inkscape finds them: pkg-config modules plus CMake's FindIconv
+# and FindIntl. tests/run-deps-smoke.ps1 runs every smoke_*.exe.
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(DEPS REQUIRED IMPORTED_TARGET
+
+# M1: base C libraries
+pkg_check_modules(BASE REQUIRED IMPORTED_TARGET
     zlib bzip2 libbrotlidec libpng libjpeg libtiff-4 freetype2 expat
     libpcre2-8 libffi libxml-2.0 libxslt libexslt icu-uc icu-i18n)
 find_package(Iconv REQUIRED)
 find_package(Intl REQUIRED)
+add_executable(smoke_base base.c)
+target_link_libraries(smoke_base PRIVATE PkgConfig::BASE Iconv::Iconv Intl::Intl)
 
-add_executable(deps_smoke base.c)
-target_link_libraries(deps_smoke PRIVATE PkgConfig::DEPS Iconv::Iconv Intl::Intl)
+# M2: GLib and the C++ base
+pkg_check_modules(GLIBMM REQUIRED IMPORTED_TARGET
+    glib-2.0 gobject-2.0 gio-2.0 gmodule-2.0 sigc++-3.0>=3.6 glibmm-2.68>=2.78.1 giomm-2.68)
+add_executable(smoke_glibmm glibmm.cpp)
+target_link_libraries(smoke_glibmm PRIVATE PkgConfig::GLIBMM)
+
+# GLib starts child processes through gspawn-win64-helper*.exe, which it looks
+# for in the folder of the GLib DLL. vcpkg installs the helpers to tools/glib,
+# and its applocal step copies the DLLs next to the executable, so copy the
+# helpers there too. They must match the variant of the GLib DLL (our glib
+# overlay port installs the debug ones to debug/tools/glib), because GLib and
+# the helper exchange C runtime file descriptors. Inkscape needs the same step.
+set(_vcpkg_prefix "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
+file(GLOB GSPAWN_HELPERS_RELEASE "${_vcpkg_prefix}/tools/glib/gspawn-*-helper*.exe")
+file(GLOB GSPAWN_HELPERS_DEBUG "${_vcpkg_prefix}/debug/tools/glib/gspawn-*-helper*.exe")
+add_custom_command(TARGET smoke_glibmm POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<IF:$<CONFIG:Debug>,${GSPAWN_HELPERS_DEBUG},${GSPAWN_HELPERS_RELEASE}>"
+        "$<TARGET_FILE_DIR:smoke_glibmm>"
+    COMMAND_EXPAND_LISTS VERBATIM)

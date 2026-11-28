@@ -17,39 +17,47 @@ This document is the milestone plan for the MSVC build and the log of what each 
 | --- | --- | --- |
 | M0 | 2026-11-28 | Done. Fresh `cpu.huge` box: `bootstrap.ps1` installs VS 2022 17.14 (MSVC 14.44.35207), Git 2.56.1, Python 3.14.10, 7-Zip 26.06, vcpkg tool 2026-09-26; a second run reports `Changes: none`. Manifest install of zlib (debug + release) took 24 s including tool downloads, and a reinstall restored 3 packages from the binary cache. vcpkg downloads a private msys2 pkgconf even for zlib, to fix up `.pc` files. |
 | M1 | 2026-11-28 | Done. 23 packages (15 libraries + pkgconf + vcpkg helpers) built in 23 min on 16 vCPUs. The autotools ports libiconv (6.3 min), gettext-libintl (4.9), ICU (5.1) and libffi (3.8) take most of the time, everything else seconds. `tests/run-deps-smoke.ps1` links and calls every library in Debug and Release and checks the DLL variants. A reinstall restores all 23 from the cache in 1.6 s (cache 0.1 GB). Then switched to the pinned Build Tools compiler: the cache still hits, so the compiler hash is path-independent. Note: `libintl_version` (a data symbol without `dllimport`) can't be linked from the DLL; functions work. |
+| M2 | 2026-11-28 | Done. glib 2.90.0, libsigc++ 3.8.1, glibmm/giomm 2.90.0. First build 16 min, of which 13 min is the gettext tools (host dependency of glib). `smoke_glibmm` covers signals, ustring, regex, key files, GIO file I/O, charset conversion, exceptions across DLLs and spawning, in Debug and Release. Spawning needs the gspawn helpers next to the GLib DLL, in the matching variant: GLib and the helper exchange C runtime file descriptors, so the release helper fails under a debug GLib ("Failed to read from child pipe (EOF)"). Upstream deletes the debug helpers, so added the `glib` overlay port that keeps them in `debug/tools/glib`. Inkscape's build (M6/M9) and the package (M13) must copy the matching helpers. glibmm 2.90 removed public constructors such as `Glib::KeyFile()`; Inkscape already uses `create()` there. A reinstall restores all 29 packages in 1.6 s (cache 0.19 GB). |
 
 ## Plan
 
-**M0 – Repo and devbox foundation**
+### M0 – Repo and devbox foundation
+
 - **Local:** git init, `.gitignore` (justfile, .devbox/, work/, .cache/), README/docs skeleton, the local justfile, `vcpkg-configuration.json`.
 - **Primary devbox:** `cpu.huge`, 200 GB.
 - **`bootstrap.ps1`:** installs VS 2022 Community (C++ workload, Windows SDK, CMake), git, Python 3, 7-Zip and Ninja. It also clones vcpkg at the baseline commit, sets up the binary-cache folders and configures autologon.
 - *Done:* on a fresh box, `bootstrap.ps1` + `vcpkg install zlib:x64-windows` succeeds, and a second run of `bootstrap.ps1` changes nothing.
 
-**M1 – Base C libraries**
+### M1 – Base C libraries
+
 - Ports: zlib, bzip2, brotli, libpng, libjpeg-turbo, libtiff, freetype, expat, pcre2, libffi, libiconv, gettext (libintl), libxml2, libxslt, ICU.
 - *Done:* debug and release variants install from the manifest, the `.pc` files resolve, and a second run is restored from the cache.
 
-**M2 – GLib and C++ base**
+### M2 – GLib and C++ base
+
 - Ports: glib (with its tools: schemas/resources compilers, gdbus, gspawn helpers), libsigcpp, glibmm/giomm.
 - *Done:* a glibmm test program builds and runs in Debug and in Release.
 
-**M3 – Text and 2D graphics**
+### M3 – Text and 2D graphics
+
 - Ports: pixman, fontconfig, fribidi, harfbuzz (+ `harfbuzz-cairo`), cairo (win32 + freetype + fontconfig), pango **with pangoft2** (possibly an overlay port), cairomm, pangomm.
 - fontconfig runtime config points at `C:\Windows\Fonts`.
 - *Done:* a test program renders text through pangoft2 to a PNG.
 
-**M4 – GTK4 and gtkmm4**
+### M4 – GTK4 and gtkmm4
+
 - Ports: gdk-pixbuf (loaders + loaders.cache), graphene, libepoxy, gtk (Vulkan off), gtkmm.
 - *Done:* a gtkmm hello-world window shows in the screenshot, in Debug and in Release.
 
-**M5 – Remaining required dependencies**
+### M5 – Remaining required dependencies
+
 - From vcpkg: boost (headers, stacktrace windbg), gsl, lcms, double-conversion, bdwgc, gtest.
 - **potrace** as an overlay port with a small CMakeLists.txt for the library only.
 - Readline stays off.
 - *Done:* the manifest's core feature set is fully installed and cached.
 
-**M6 – Inkscape CMake for MSVC, plus presets**
+### M6 – Inkscape CMake for MSVC, plus presets
+
 - **Patch series:**
   - Put the GCC-only flags behind compiler checks.
   - MSVC flags: `/utf-8 /bigobj /permissive- /Zc:__cplusplus /Zc:preprocessor /EHsc`, `_USE_MATH_DEFINES`, `NOMINMAX`.
@@ -60,12 +68,14 @@ This document is the milestone plan for the MSVC build and the log of what each 
 - **`presets/inkscape-msvc.json`:** presets for `msvc-vcpkg` (from source) and `msvc-devlibs`, each with Ninja (Debug and RelWithDebInfo) and with the VS generator.
 - *Done:* configure succeeds with every optional feature OFF, using both generators.
 
-**M7 – Compile and link Inkscape core**
+### M7 – Compile and link Inkscape core
+
 - Fix the compile errors in `src/` and the submodules (2geom, libcroco, libuemf, libdepixelize): VLAs, GNU attributes and builtins, POSIX headers, `__PRETTY_FUNCTION__`, dllexport and so on.
 - Each fix becomes a small commit on `msvc` and goes into `patches/inkscape/`.
 - *Done:* `inkscape.exe` and `inkscape.com` link in Debug and RelWithDebInfo.
 
-**M8 – Run Inkscape (core)**
+### M8 – Run Inkscape (core)
+
 - Install into a prefix: DLLs, compiled GSettings schemas, loaders.cache, fontconfig conf, share/inkscape, icons, themes.
 - Fix runtime bugs (data paths, the window not showing, fonts). The IDE debugger on the primary box helps here.
 - *Done:*
@@ -73,7 +83,8 @@ This document is the milestone plan for the MSVC build and the log of what each 
   2. The GUI screenshot shows the main window with a document open.
   3. `ctest` has run, with failures triaged and written down.
 
-**M9 – Developer experience v1 (core features)**
+### M9 – Developer experience v1 (core features)
+
 - **`setup-dev.ps1`:** checkout + `git am`, writes `CMakeUserPresets.json` with an `include` of our presets, and writes `.vs/launch.vs.json` with the debug environment (PATH to the dependency bin folders, `INKSCAPE_DATADIR`, `XDG_DATA_DIRS`, `GSETTINGS_SCHEMA_DIR`, `GDK_PIXBUF_MODULE_FILE`, `FONTCONFIG_FILE`). The same environment goes into `VS_DEBUGGER_ENVIRONMENT` for the generated `.sln`. Decide here whether F5 starts the build-tree exe with environment variables or an installed prefix that a post-build install step keeps current.
 - **First devlibs:** `export-devlibs.ps1` produces devlibs-core, built with VS 2022 v143, both variants.
 - *Done:* on a fresh box with only VS and `setup-dev.ps1 -Devlibs`:
@@ -83,7 +94,8 @@ This document is the milestone plan for the MSVC build and the log of what each 
   4. Configure-to-first-run time is recorded.
   5. **Debug vs RelWithDebInfo benchmark:** startup time, opening a large SVG (complex paths, filters, clips) and zoom/pan redraw times, in both configurations. The recommendation in docs/MANUAL.md is based on these numbers.
 
-**M10 – Optional features, one sub-milestone each, each switched on as a vcpkg feature + CMake option and checked**
+### M10 – Optional features, one sub-milestone each, each switched on as a vcpkg feature + CMake option and checked
+
 - **10a – PDF:** poppler (glib + cairo) and capypdf (internal submodule or an overlay port). *Done:* PDF import and export.
 - **10b – librevenge family:** new overlay ports for librevenge, libwpg, libvisio and libcdr (own CMakeLists; deps boost/ICU/lcms2/zlib/libxml2; gperf on the host if needed; LibreOffice's MSVC makefiles as a reference). *Done:* import of .wpg, .vsdx and .cdr samples.
 - **10c – Raster:** GraphicsMagick. *Done:* the raster extensions/filters work.
@@ -91,23 +103,26 @@ This document is the milestone plan for the MSVC build and the log of what each 
 - **10e – Translations:** NLS with gettext tools on the host, msgfmt for the po submodule. *Done:* the German UI comes up.
 - **10f – Extra pixbuf loaders:** webp, libheif, libjxl. *Done:* those formats import.
 
-**M11 – Python extensions runtime**
+### M11 – Python extensions runtime
+
 - Embeddable CPython (python.org, built with MSVC) + the official package set from PyPI wheels: lxml, numpy, pillow, cssselect, tinycss2, scour, pyserial, requests, …
 - PyGObject built against our glib/gtk with gobject-introspection from vcpkg.
 - `setup-dev.ps1` puts it into the developer setup as well.
 - *Done:* bundled extensions run from the CLI and from the GUI, including one that uses GTK.
 
-**M12 – Devlibs release (full feature set)**
+### M12 – Devlibs release (full feature set)
+
 - `export-devlibs.ps1` with every feature on, versioned as `inkscape-devlibs-msvc-x64-<date>`, with a checksum.
 - Decide the hosting here: release assets of wherever this repo will be hosted.
 - `setup-dev.ps1 -Devlibs` downloads and checks it.
 - *Done:* the M9 check passes again with full features, on a fresh box.
 
-**M13 – Portable dist and 7z archive**
+### M13 – Portable dist and 7z archive
+
 - `package.ps1`: release variant only. It collects the runtime DLL closure (`file(GET_RUNTIME_DEPENDENCIES)` or a dumpbin walk), the app-local VC++ runtime, share data, schemas, loaders.cache, fontconfig, icons and Python, then writes `inkscape-<ver>-msvc-x64.7z`.
 - *Done:* on a fresh box **without VS**, unpack, run the CLI exports, check the GUI screenshot, and run an extension.
 
-**M14 – Reproducibility and docs**
+### M14 – Reproducibility and docs
+
 - Full from-scratch build on a fresh box with an empty cache using only the repo scripts. Record time and size.
 - docs/MANUAL.md (developer guide: prerequisites, setup-dev, presets, debugging, refreshing devlibs), docs/DEVELOPMENT.md (maintaining ports and patches, bumping the Inkscape commit and vcpkg baseline), docs/OPERATIONS.md (devboxes, releases).
-
