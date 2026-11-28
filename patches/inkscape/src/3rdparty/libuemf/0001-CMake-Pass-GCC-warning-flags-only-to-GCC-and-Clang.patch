@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sat, 28 Nov 2026 21:21:40 +0100
+Subject: [PATCH] CMake: Pass GCC warning flags only to GCC and Clang
+
+MSVC reads -Wall as /Wall, which enables every warning including the
+ones that are off by default, and ignores the other options.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ CMakeLists.txt | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index f91f6eae3541b003690fbf44e547c3383336a1a4..99896d0cab3ff5b856c089fe7050c4bbb9786517 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -3,7 +3,9 @@ project(libUEMF VERSION 1.0.0 LANGUAGES C)
+ 
+ set(CMAKE_C_STANDARD 99)
+ set(CMAKE_C_EXTENSIONS OFF)
+-add_compile_options(-Wall -Wpedantic)
++if(NOT MSVC)
++    add_compile_options(-Wall -Wpedantic)
++endif()
+ 
+ if(PROJECT_IS_TOP_LEVEL)
+     set(LIB_TYPE SHARED)

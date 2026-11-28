@@ -1,0 +1,133 @@
+<#
+.SYNOPSIS
+    Prepare an Inkscape checkout: upstream at the pinned commit plus this
+    repository's MSVC patch series, on branch "msvc".
+
+.DESCRIPTION
+    - Clones Inkscape (partial clone) if -InkscapeDir does not exist yet.
+    - Superproject: applies patches\inkscape\*.patch onto the commit in
+      inkscape.commit.
+    - Submodules: initializes them, then applies
+      patches\inkscape\<submodule path>\*.patch onto the commit the
+      superproject records for that submodule.
+
+    Each series is applied with "git am" in a temporary worktree, with fixed
+    committer data, so the same patches always give the same commit. The
+    checkout then moves to that commit, which only rewrites files that differ:
+    an unchanged series leaves the tree (and the timestamps a build depends
+    on) alone.
+
+    Patches never change submodule pointers in the superproject; submodule
+    changes live in their own series.
+
+.EXAMPLE
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\prepare-inkscape.ps1 -InkscapeDir C:\work\inkscape
+#>
+[CmdletBinding()]
+param(
+    [string]$InkscapeDir,
+    [string]$Commit,
+    [string]$Remote = 'https://gitlab.com/inkscape/inkscape.git',
+    [string]$Branch = 'msvc'
+)
+
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+if (-not $InkscapeDir) { $InkscapeDir = Join-Path (Split-Path -Parent $repo) 'inkscape' }
+if (-not $Commit) { $Commit = (Get-Content -Raw (Join-Path $repo 'inkscape.commit')).Trim() }
+$patchRoot = Join-Path $repo 'patches\inkscape'
+
+function Invoke-Git {
+    param([Parameter(Mandatory)][string]$Dir, [Parameter(ValueFromRemainingArguments)][string[]]$GitArgs)
+    $out = & git -C $Dir @GitArgs
+    if ($LASTEXITCODE -ne 0) { throw "git -C $Dir $($GitArgs -join ' ') failed with exit code $LASTEXITCODE" }
+    return $out
+}
+
+# Runs git ignoring failures and stderr (Windows PowerShell turns native
+# stderr into terminating errors under 'Stop').
+function Invoke-GitQuiet {
+    param([Parameter(Mandatory)][string]$Dir, [Parameter(ValueFromRemainingArguments)][string[]]$GitArgs)
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { & git -C $Dir @GitArgs 2>&1 | Out-Null } finally { $ErrorActionPreference = $previous }
+}
+
+# Apply a patch series onto $Base in a temporary worktree; return the commit.
+function Get-SeriesCommit([string]$Dir, [string]$Base, [string[]]$Patches) {
+    if (-not $Patches) { return $Base }
+    $wt = Join-Path $env:TEMP ('inkscape-am-' + [guid]::NewGuid().ToString('N'))
+    Invoke-Git $Dir worktree add --detach --quiet $wt $Base | Out-Null
+    try {
+        # Fixed committer data: the same series gives the same commit id.
+        # --keep-cr: some upstream files are committed with CRLF line endings,
+        # and "git am" would otherwise strip the CR from the patch lines.
+        $env:GIT_COMMITTER_NAME = 'inkscape_msvc'
+        $env:GIT_COMMITTER_EMAIL = 'inkscape_msvc@invalid'
+        $env:GIT_COMMITTER_DATE = '2000-01-01T00:00:00Z'
+        & git -C $wt -c core.autocrlf=false am --quiet --keep-cr @Patches
+        if ($LASTEXITCODE -ne 0) {
+            Invoke-GitQuiet $wt am --abort
+            throw "A patch in the series for $Dir does not apply onto $Base."
+        }
+        return (Invoke-Git $wt rev-parse HEAD)
+    } finally {
+        Remove-Item env:GIT_COMMITTER_NAME, env:GIT_COMMITTER_EMAIL, env:GIT_COMMITTER_DATE -ErrorAction SilentlyContinue
+        Invoke-GitQuiet $Dir worktree remove --force $wt
+        if (Test-Path $wt) { Remove-Item -Recurse -Force $wt }
+        Invoke-GitQuiet $Dir worktree prune
+    }
+}
+
+function Set-Target([string]$Dir, [string]$Target, [string]$Label) {
+    $head = (& git -C $Dir rev-parse --verify --quiet HEAD)
+    if ($head -eq $Target) { Write-Host "    $Label`: up to date"; return }
+    Invoke-Git $Dir -c advice.detachedHead=false checkout --quiet -B $Branch $Target | Out-Null
+    Write-Host "    $Label`: now at $($Target.Substring(0, 10))"
+}
+
+function Get-Patches([string]$Dir) {
+    if (-not (Test-Path $Dir)) { return @() }
+    return @(Get-ChildItem -Path $Dir -Filter '*.patch' -File | Sort-Object Name | ForEach-Object { $_.FullName })
+}
+
+Write-Host "==> Inkscape at $Commit in $InkscapeDir"
+if (-not (Test-Path (Join-Path $InkscapeDir '.git'))) {
+    # LF line endings as upstream, whatever core.autocrlf says (Git for Windows
+    # sets it to true), so that the patch series applies byte-exactly.
+    & git -c core.autocrlf=false clone --filter=blob:none --no-checkout $Remote $InkscapeDir
+    if ($LASTEXITCODE -ne 0) { throw "git clone $Remote failed" }
+}
+if (-not (& git -C $InkscapeDir rev-parse --verify --quiet "$Commit^{commit}")) {
+    Invoke-Git $InkscapeDir fetch --quiet origin | Out-Null
+}
+Invoke-Git $InkscapeDir config core.longpaths true | Out-Null
+Invoke-Git $InkscapeDir config core.autocrlf false | Out-Null
+
+$superPatches = Get-Patches $patchRoot
+Write-Host "==> Superproject: $($superPatches.Count) patch(es)"
+$target = Get-SeriesCommit $InkscapeDir $Commit $superPatches
+Set-Target $InkscapeDir $target 'superproject'
+
+Write-Host '==> Submodules'
+$paths = (Invoke-Git $InkscapeDir config -f .gitmodules --get-regexp '^submodule\..*\.path$') |
+    ForEach-Object { ($_ -split ' ', 2)[1] }
+foreach ($path in $paths) {
+    $subDir = Join-Path $InkscapeDir $path
+    if (-not (Test-Path (Join-Path $subDir '.git'))) {
+        Invoke-Git $InkscapeDir -c core.autocrlf=false submodule update --init --recursive --filter=blob:none -- $path | Out-Null
+        Invoke-Git $subDir config core.autocrlf false | Out-Null
+    }
+    $base = ((Invoke-Git $InkscapeDir ls-tree $target -- $path) -split '\s+')[2]
+    $patches = Get-Patches (Join-Path $patchRoot $path)
+    $subTarget = Get-SeriesCommit $subDir $base $patches
+    Set-Target $subDir $subTarget "$path ($($patches.Count) patch(es))"
+}
+
+# Generated developer files never belong to the tracked tree.
+$exclude = Join-Path $InkscapeDir '.git\info\exclude'
+$existing = if (Test-Path $exclude) { Get-Content $exclude } else { @() }
+foreach ($pattern in '/CMakeUserPresets.json', '/.vs/', '/build/') {
+    if ($existing -notcontains $pattern) { Add-Content -Path $exclude -Value $pattern }
+}
+Write-Host "Inkscape prepared in $InkscapeDir"

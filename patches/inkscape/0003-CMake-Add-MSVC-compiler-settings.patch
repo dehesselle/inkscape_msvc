@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sat, 28 Nov 2026 21:21:07 +0100
+Subject: [PATCH 3/7] CMake: Add MSVC compiler settings
+
+Compile UTF-8 sources as UTF-8, allow large object files, and use the
+standards-conforming modes GCC and Clang have by default. Define
+_USE_MATH_DEFINES for M_PI and friends and NOMINMAX against the min/max
+macros of windows.h.
+
+The shared libraries have no export annotations; MinGW exports all
+symbols by default, so do the same with CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ CMakeScripts/DefineDependsandFlags.cmake | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/CMakeScripts/DefineDependsandFlags.cmake b/CMakeScripts/DefineDependsandFlags.cmake
+index f07788f0e1d1c2fc5014b435a67ea2d58a1ecfce..2808bf930b27d0727729f3401dbcf66b5fb42ddc 100644
+--- a/CMakeScripts/DefineDependsandFlags.cmake
++++ b/CMakeScripts/DefineDependsandFlags.cmake
+@@ -115,6 +115,21 @@ if(WIN32)
+     endif()
+     endif()
+ 
++    if(MSVC)
++        # Sources are UTF-8; some translation units exceed the default
++        # section limit; standards conformance (two-phase lookup,
++        # __cplusplus, conforming preprocessor) as with GCC/Clang.
++        add_compile_options(/utf-8 /bigobj /Zc:preprocessor
++                            $<$<COMPILE_LANGUAGE:CXX>:/permissive->
++                            $<$<COMPILE_LANGUAGE:CXX>:/Zc:__cplusplus>)
++        # M_PI and friends, which Inkscape relies on; no min/max macros
++        # from windows.h.
++        add_compile_definitions(_USE_MATH_DEFINES NOMINMAX)
++        # The shared libraries (inkscape_base, 2geom, ...) have no export
++        # annotations; MinGW exports all symbols by default, MSVC doesn't.
++        set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
++    endif()
++
+     # Fixes for windows.h and GTK4
+     add_definitions(-DNOGDI)
+     add_definitions(-D_NO_W32_PSEUDO_MODIFIERS)

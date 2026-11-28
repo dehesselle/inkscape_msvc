@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sat, 28 Nov 2026 21:21:40 +0100
+Subject: [PATCH] CMake: Pass GCC warning flags only to GCC and Clang
+
+MSVC reads -Wall as /Wall, which enables every warning including the
+ones that are off by default, and ignores the other options.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ CMakeLists.txt | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 1fe9fac96cece702c50310542122bd903f45d179..38d66b304e480b619c172bd8b39cfb2e53b2095a 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -64,7 +64,9 @@ if(2GEOM_TESTING)
+     add_subdirectory(tests)
+ endif()
+ 
+-add_compile_options(-Wall -Wformat-security -Woverloaded-virtual -Wpointer-arith -Werror=return-type)
++if(NOT MSVC)
++    add_compile_options(-Wall -Wformat-security -Woverloaded-virtual -Wpointer-arith -Werror=return-type)
++endif()
+ 
+ # suppress the very annoying "#pragma ms_struct" Clang warning, caused by -mms-bitfield required for GTK
+ if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "Clang")

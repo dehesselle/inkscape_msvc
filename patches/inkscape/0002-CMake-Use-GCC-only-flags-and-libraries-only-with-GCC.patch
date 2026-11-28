@@ -1,0 +1,93 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sat, 28 Nov 2026 21:20:57 +0100
+Subject: [PATCH 2/7] CMake: Use GCC-only flags and libraries only with
+ GCC/Clang
+
+The warning, hardening and target flags (-Werror=..., -fstack-protector-
+strong, _FORTIFY_SOURCE, -fdiagnostics-color, -m64) are GCC/Clang
+command line syntax; MSVC ignores or misreads them. -mms-bitfields,
+-mwindows, -mthreads and winpthread are MinGW-specific.
+
+Link the Windows system libraries by plain name instead of "-lname", so
+CMake passes them in the linker's own syntax: MSVC's linker ignores
+"-l" options and the symbols stay unresolved.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ CMakeScripts/DefineDependsandFlags.cmake | 19 ++++++++++++-------
+ 1 file changed, 12 insertions(+), 7 deletions(-)
+
+diff --git a/CMakeScripts/DefineDependsandFlags.cmake b/CMakeScripts/DefineDependsandFlags.cmake
+index e37b1917b16c4cacc8247afee1af52a5cf01aba8..f07788f0e1d1c2fc5014b435a67ea2d58a1ecfce 100644
+--- a/CMakeScripts/DefineDependsandFlags.cmake
++++ b/CMakeScripts/DefineDependsandFlags.cmake
+@@ -22,7 +22,7 @@ endif()
+ if(WITH_ASAN)
+     list(APPEND INKSCAPE_CXX_FLAGS "-fsanitize=address -fno-omit-frame-pointer")
+     list(APPEND INKSCAPE_LIBS "-fsanitize=address")
+-elseif(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
++elseif(NOT CMAKE_BUILD_TYPE STREQUAL "Debug" AND NOT MSVC)
+     # Undefine first, to suppress 'warning: "_FORTIFY_SOURCE" redefined'
+     list(APPEND INKSCAPE_CXX_FLAGS "-U_FORTIFY_SOURCE")
+     list(APPEND INKSCAPE_CXX_FLAGS "-D_FORTIFY_SOURCE=2")
+@@ -38,7 +38,8 @@ endif()
+ # Disable deprecation warnings for Gtk
+ list(APPEND INKSCAPE_CXX_FLAGS "-DGDK_DISABLE_DEPRECATION_WARNINGS")
+ 
+-# Errors for common mistakes
++# Errors for common mistakes (GCC/Clang command line syntax)
++if(NOT MSVC)
+ list(APPEND INKSCAPE_CXX_FLAGS "-fstack-protector-strong")
+ list(APPEND INKSCAPE_CXX_FLAGS "-Werror=format")                # e.g.: printf("%s", std::string("foo"))
+ list(APPEND INKSCAPE_CXX_FLAGS "-Werror=format-security")       # e.g.: printf(variable);
+@@ -51,6 +52,7 @@ list(APPEND INKSCAPE_CXX_FLAGS_DEBUG "-Wcomment")
+ list(APPEND INKSCAPE_CXX_FLAGS_DEBUG "-Wunused-function")
+ list(APPEND INKSCAPE_CXX_FLAGS_DEBUG "-Wunused-variable")
+ list(APPEND INKSCAPE_CXX_FLAGS_DEBUG "-D_GLIBCXX_ASSERTIONS")
++endif()
+ if (CMAKE_COMPILER_IS_GNUCC)
+     list(APPEND INKSCAPE_CXX_FLAGS "-Wstrict-null-sentinel")    # For NULL instead of nullptr
+     list(APPEND INKSCAPE_CXX_FLAGS_DEBUG "-fexceptions -grecord-gcc-switches -fasynchronous-unwind-tables")
+@@ -93,9 +95,11 @@ if(WIN32)
+     # Set the link and include directories
+     get_property(dirs DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY INCLUDE_DIRECTORIES)
+ 
+-    list(APPEND INKSCAPE_LIBS "-lmscms")
+-    list(APPEND INKSCAPE_LIBS "-ldwmapi")
++    # Plain library names, which CMake passes to each linker in its syntax.
++    list(APPEND INKSCAPE_LIBS mscms)
++    list(APPEND INKSCAPE_LIBS dwmapi)
+ 
++    if(MINGW)
+     list(APPEND INKSCAPE_CXX_FLAGS "-mms-bitfields")
+     if(${CMAKE_CXX_COMPILER_ID} STREQUAL "GNU")
+       list(APPEND INKSCAPE_CXX_FLAGS "-mwindows")
+@@ -109,6 +113,7 @@ if(WIN32)
+     else()
+         list(APPEND INKSCAPE_CXX_FLAGS "-m32")
+     endif()
++    endif()
+ 
+     # Fixes for windows.h and GTK4
+     add_definitions(-DNOGDI)
+@@ -398,8 +403,8 @@ endif()
+ # stacktrace print on crash
+ if(WIN32)
+     find_package(Boost 1.19.0 REQUIRED COMPONENTS stacktrace_windbg)
+-    list(APPEND INKSCAPE_LIBS "-lole32")
+-    list(APPEND INKSCAPE_LIBS "-ldbgeng")
++    list(APPEND INKSCAPE_LIBS ole32)
++    list(APPEND INKSCAPE_LIBS dbgeng)
+     add_definitions("-DBOOST_STACKTRACE_USE_WINDBG")
+ elseif(APPLE)
+     find_package(Boost 1.19.0 REQUIRED COMPONENTS stacktrace_basic)
+@@ -506,7 +511,7 @@ foreach(flag ${INKSCAPE_CXX_FLAGS_DEBUG})
+ endforeach()
+ 
+ # Add color output to ninja
+-if ("${CMAKE_GENERATOR}" MATCHES "Ninja")
++if ("${CMAKE_GENERATOR}" MATCHES "Ninja" AND NOT MSVC)
+     add_compile_options (-fdiagnostics-color)
+ endif ()
+ 

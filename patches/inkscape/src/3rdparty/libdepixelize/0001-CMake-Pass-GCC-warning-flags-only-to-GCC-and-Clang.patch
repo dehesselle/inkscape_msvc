@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sat, 28 Nov 2026 21:21:40 +0100
+Subject: [PATCH] CMake: Pass GCC warning flags only to GCC and Clang
+
+MSVC reads -Wall as /Wall, which enables every warning including the
+ones that are off by default, and ignores the other options.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ CMakeLists.txt | 16 +++++++++-------
+ 1 file changed, 9 insertions(+), 7 deletions(-)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 00eb95fe5eb7959ea4f812d006abda97708b9619..f26979711b3eb33f2e6855745d335ac2c8334032 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -2,13 +2,15 @@ cmake_minimum_required(VERSION 3.13)
+ project(depixelize VERSION 0.1.0)
+ 
+ set(CMAKE_CXX_STANDARD 20)
+-add_compile_options(
+-    -Wall
+-    -Wextra
+-    -Wpedantic
+-    -Wsequence-point
+-    -Wnarrowing
+-)
++if(NOT MSVC)
++    add_compile_options(
++        -Wall
++        -Wextra
++        -Wpedantic
++        -Wsequence-point
++        -Wnarrowing
++    )
++endif()
+ 
+ option(OUTPUT_PROFILE_INFO "Instructs libdepixelize to output profile info to the standard error output" OFF)
+ if(OUTPUT_PROFILE_INFO)

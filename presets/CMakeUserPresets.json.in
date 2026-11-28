@@ -1,0 +1,74 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "msvc-base",
+      "hidden": true,
+      "description": "Inkscape with MSVC; dependencies from the inkscape_msvc vcpkg manifest.",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+      "cacheVariables": {
+        "CMAKE_TOOLCHAIN_FILE": "@VCPKG_ROOT@/scripts/buildsystems/vcpkg.cmake",
+        "VCPKG_MANIFEST_DIR": "@MANIFEST_DIR@",
+        "VCPKG_INSTALLED_DIR": "@INSTALLED_DIR@",
+        "VCPKG_TARGET_TRIPLET": "x64-windows",
+        "PKG_CONFIG_EXECUTABLE": "@INSTALLED_DIR@/x64-windows/tools/pkgconf/pkgconf.exe",
+        "WITH_CAPYPDF": "OFF",
+        "WITH_GNU_READLINE": "OFF",
+        "WITH_GRAPHICS_MAGICK": "OFF",
+        "WITH_GSOURCEVIEW": "OFF",
+        "WITH_IMAGE_MAGICK": "OFF",
+        "WITH_LIBCDR": "OFF",
+        "WITH_LIBSPELLING": "OFF",
+        "WITH_LIBVISIO": "OFF",
+        "WITH_LIBWPG": "OFF",
+        "WITH_NLS": "OFF",
+        "WITH_POPPLER": "OFF",
+        "ENABLE_POPPLER_CAIRO": "OFF"
+      },
+      "vendor": {
+        "microsoft.com/VisualStudioSettings/CMake/1.0": { "hostOS": [ "Windows" ] }
+      }
+    },
+    {
+      "name": "msvc-ninja-base",
+      "hidden": true,
+      "inherits": "msvc-base",
+      "generator": "Ninja",
+      "architecture": { "value": "x64", "strategy": "external" },
+      "toolset": { "value": "host=x64", "strategy": "external" },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_CXX_COMPILER": "cl"
+      }
+    },
+    {
+      "name": "msvc-debug",
+      "displayName": "MSVC Debug (Ninja)",
+      "inherits": "msvc-ninja-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "msvc-relwithdebinfo",
+      "displayName": "MSVC RelWithDebInfo (Ninja)",
+      "inherits": "msvc-ninja-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+    },
+    {
+      "name": "msvc-vs",
+      "displayName": "MSVC Visual Studio solution (Debug and RelWithDebInfo)",
+      "inherits": "msvc-base",
+      "generator": "Visual Studio 17 2022",
+      "architecture": { "value": "x64", "strategy": "set" },
+      "toolset": { "value": "host=x64", "strategy": "set" },
+      "cacheVariables": { "CMAKE_CONFIGURATION_TYPES": "Debug;RelWithDebInfo" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "msvc-debug", "configurePreset": "msvc-debug" },
+    { "name": "msvc-relwithdebinfo", "configurePreset": "msvc-relwithdebinfo" },
+    { "name": "msvc-vs-debug", "configurePreset": "msvc-vs", "configuration": "Debug" },
+    { "name": "msvc-vs-relwithdebinfo", "configurePreset": "msvc-vs", "configuration": "RelWithDebInfo" }
+  ]
+}
