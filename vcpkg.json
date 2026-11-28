@@ -23,9 +23,21 @@
     "fontconfig",
     "freetype",
     "fribidi",
+    {
+      "name": "gdk-pixbuf",
+      "features": [
+        "jpeg",
+        "others",
+        "png",
+        "tiff"
+      ]
+    },
     "gettext-libintl",
     "glib",
     "glibmm",
+    "graphene",
+    "gtk",
+    "gtkmm",
     {
       "name": "harfbuzz",
       "features": [
@@ -35,6 +47,7 @@
     },
     "icu",
     "libffi",
+    "libepoxy",
     "libiconv",
     "libjpeg-turbo",
     "libpng",

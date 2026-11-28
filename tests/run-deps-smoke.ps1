@@ -56,6 +56,9 @@ foreach ($t in $expectedDebugTools) {
 # path, which fontconfig resolves against FONTCONFIG_PATH, not the file.
 $env:FONTCONFIG_PATH = Join-Path $InstallRoot "$Triplet\etc\fonts"
 
+# Programs that open windows; they run through scripts\gui-smoke.ps1.
+$guiPrograms = @('smoke_gtkmm.exe')
+
 $pkgconf = Join-Path $tools 'pkgconf\pkgconf.exe'
 $releaseBin = Join-Path $InstallRoot "$Triplet\bin"
 $debugBin = Join-Path $InstallRoot "$Triplet\debug\bin"
@@ -71,13 +74,26 @@ foreach ($cfg in $Configurations) {
 
     foreach ($exe in Get-ChildItem $build -Filter 'smoke_*.exe') {
         Write-Host "--> $cfg $($exe.Name)"
-        # Run through cmd with redirection to a file: piped through PowerShell
-        # (e.g. over SSH), the debug runtime's buffered stdout can get lost.
-        # Programs that write files put them in $build.
-        $out = Join-Path $build "$($exe.BaseName).log"
-        & cmd.exe /c "`"$($exe.FullName)`" `"$build`" > `"$out`" 2>&1"
-        $code = $LASTEXITCODE
-        Get-Content $out | ForEach-Object { Write-Host $_ }
+        if ($guiPrograms -contains $exe.Name) {
+            # GTK needs a desktop: in session 0 (e.g. over SSH) it crashes at
+            # startup. Run it in the interactive session and take a screenshot.
+            # Called in-process: arrays don't survive powershell -File.
+            $gui = @{
+                Exe = $exe.FullName; Arguments = @($build); WaitSeconds = 6
+                Environment = @('GTK_SMOKE_SECONDS=12', "FONTCONFIG_PATH=$env:FONTCONFIG_PATH")
+                Screenshot = (Join-Path $build "$($exe.BaseName)-screenshot.png")
+            }
+            & (Join-Path $repo 'scripts\gui-smoke.ps1') @gui
+            $code = $LASTEXITCODE
+        } else {
+            # Run through cmd with redirection to a file: piped through
+            # PowerShell (e.g. over SSH), the debug runtime's buffered stdout
+            # can get lost. Programs that write files put them in $build.
+            $out = Join-Path $build "$($exe.BaseName).log"
+            & cmd.exe /c "`"$($exe.FullName)`" `"$build`" > `"$out`" 2>&1"
+            $code = $LASTEXITCODE
+            Get-Content $out | ForEach-Object { Write-Host $_ }
+        }
         if ($code -ne 0) { $failed += "$cfg $($exe.Name)"; continue }
 
         # A DLL that exists only in the other variant's bin folder means the

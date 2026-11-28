@@ -38,17 +38,31 @@ pkg_check_modules(TEXTMM REQUIRED IMPORTED_TARGET cairomm-1.16 pangomm-2.48)
 add_executable(smoke_textmm textmm.cpp)
 target_link_libraries(smoke_textmm PRIVATE PkgConfig::TEXTMM)
 
-# GLib starts child processes through gspawn-win64-helper*.exe, which it looks
-# for in the folder of the GLib DLL. vcpkg installs the helpers to tools/glib,
-# and its applocal step copies the DLLs next to the executable, so copy the
-# helpers there too. They must match the variant of the GLib DLL (our glib
-# overlay port installs the debug ones to debug/tools/glib), because GLib and
-# the helper exchange C runtime file descriptors. Inkscape needs the same step.
+# M4: GTK 4 and gtkmm 4, with the modules and minimum versions Inkscape asks for
+pkg_check_modules(GTKMM REQUIRED IMPORTED_TARGET
+    gtk4>=4.14.0 gtkmm-4.0>=4.13.3 gdk-pixbuf-2.0 graphene-1.0 epoxy)
+add_executable(smoke_gtkmm gtkmm.cpp)
+target_link_libraries(smoke_gtkmm PRIVATE PkgConfig::GTKMM)
+
+# GLib's runtime helpers, which it looks for in the folder of the GLib DLL:
+# - gspawn-win64-helper*.exe to start child processes. They must match the
+#   variant of the GLib DLL (our glib overlay port installs the debug ones to
+#   debug/tools/glib), because GLib and the helper exchange C runtime file
+#   descriptors.
+# - gdbus.exe to start a session bus for GApplication ("win32 session dbus
+#   binary not found" otherwise). It talks over sockets, so the release
+#   build serves both variants.
+# vcpkg installs them to tools/glib, and its applocal step copies the DLLs
+# next to the executable, so copy the helpers there too. Inkscape needs the
+# same step.
 set(_vcpkg_prefix "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
 file(GLOB GSPAWN_HELPERS_RELEASE "${_vcpkg_prefix}/tools/glib/gspawn-*-helper*.exe")
 file(GLOB GSPAWN_HELPERS_DEBUG "${_vcpkg_prefix}/debug/tools/glib/gspawn-*-helper*.exe")
-add_custom_command(TARGET smoke_glibmm POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "$<IF:$<CONFIG:Debug>,${GSPAWN_HELPERS_DEBUG},${GSPAWN_HELPERS_RELEASE}>"
-        "$<TARGET_FILE_DIR:smoke_glibmm>"
-    COMMAND_EXPAND_LISTS VERBATIM)
+set(GDBUS "${_vcpkg_prefix}/tools/glib/gdbus.exe")
+foreach(target IN ITEMS smoke_glibmm smoke_gtkmm)
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<IF:$<CONFIG:Debug>,${GSPAWN_HELPERS_DEBUG},${GSPAWN_HELPERS_RELEASE}>" "${GDBUS}"
+            "$<TARGET_FILE_DIR:${target}>"
+        COMMAND_EXPAND_LISTS VERBATIM)
+endforeach()

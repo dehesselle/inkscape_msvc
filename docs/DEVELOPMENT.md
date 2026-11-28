@@ -50,6 +50,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-deps-smoke.ps1
 
 [tests/run-deps-smoke.ps1](../tests/run-deps-smoke.ps1) builds [tests/deps-smoke](../tests/deps-smoke) with the vcpkg toolchain in Debug and Release, finds the libraries the way Inkscape does (pkg-config modules, FindIconv, FindIntl), runs the programs, which call into every library, and checks that each configuration loads the DLLs of the matching variant. Each program's output goes to `<name>.log` in its build folder, and the rendered PNGs of `smoke_text` and `smoke_textmm` land there too.
 
+## GUI programs
+
+Programs started over SSH run in session 0, which has no desktop; GTK crashes there at startup. [scripts/gui-smoke.ps1](../scripts/gui-smoke.ps1) runs a program in the interactive session of the autologon user through a scheduled task, saves a screenshot after `-WaitSeconds`, and reports the program's output and exit code:
+
+```powershell
+scripts\gui-smoke.ps1 -Exe build\deps-smoke\Release\smoke_gtkmm.exe `
+    -Environment GTK_SMOKE_SECONDS=15 -Screenshot C:\work\logs\gtkmm.png
+```
+
+Pass the environment explicitly: the scheduled task does not inherit the caller's. The desktop must be the active console session; an RDP connection takes it over. `tests\run-deps-smoke.ps1` runs its GUI programs this way.
+
 ## Remote devboxes
 
 We build on Exoscale Windows devboxes and edit code locally. Our private justfile (not committed) has the recipes:
