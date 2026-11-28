@@ -1,0 +1,13 @@
+{
+  "name": "potrace",
+  "version": "1.16",
+  "description": "Potrace: transforming bitmaps into vector graphics (libpotrace only). inkscape_msvc port, not in upstream vcpkg: builds the library with its own CMakeLists.txt instead of autotools.",
+  "homepage": "https://potrace.sourceforge.net",
+  "license": "GPL-2.0-or-later",
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    }
+  ]
+}

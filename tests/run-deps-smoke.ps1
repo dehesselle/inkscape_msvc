@@ -12,7 +12,7 @@ param(
     [string]$InstallRoot,
     [string]$BuildRoot,
     [string]$Triplet = 'x64-windows',
-    [string[]]$Configurations = @('Debug', 'Release'),
+    [string[]]$Configurations = @('Debug', 'RelWithDebInfo'),
     [string]$VcpkgRoot = $(if ($env:VCPKG_ROOT) { $env:VCPKG_ROOT } else { 'C:\vcpkg' })
 )
 

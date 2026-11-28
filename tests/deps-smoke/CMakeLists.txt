@@ -44,6 +44,25 @@ pkg_check_modules(GTKMM REQUIRED IMPORTED_TARGET
 add_executable(smoke_gtkmm gtkmm.cpp)
 target_link_libraries(smoke_gtkmm PRIVATE PkgConfig::GTKMM)
 
+# M5: the remaining required libraries, found as in Inkscape's
+# CMakeScripts/DefineDependsandFlags.cmake and FindPotrace.cmake.
+find_package(Boost 1.19.0 REQUIRED COMPONENTS stacktrace_windbg)
+find_package(GSL REQUIRED)
+find_package(double-conversion CONFIG REQUIRED)
+pkg_check_modules(INKDEPS REQUIRED IMPORTED_TARGET lcms2 bdw-gc)
+find_path(POTRACE_INCLUDE_DIR NAMES potracelib.h PATH_SUFFIXES potrace REQUIRED)
+find_library(POTRACE_LIBRARY NAMES potrace libpotrace REQUIRED)
+add_executable(smoke_inkdeps inkdeps.cpp)
+target_compile_definitions(smoke_inkdeps PRIVATE BOOST_STACKTRACE_USE_WINDBG)
+target_include_directories(smoke_inkdeps PRIVATE ${POTRACE_INCLUDE_DIR})
+target_link_libraries(smoke_inkdeps PRIVATE
+    Boost::headers Boost::stacktrace_windbg GSL::gsl double-conversion::double-conversion
+    PkgConfig::INKDEPS ${POTRACE_LIBRARY} ole32 dbgeng)
+
+find_package(GTest REQUIRED)
+add_executable(smoke_gtest gtest.cpp)
+target_link_libraries(smoke_gtest PRIVATE GTest::gtest_main)
+
 # GLib's runtime helpers, which it looks for in the folder of the GLib DLL:
 # - gspawn-win64-helper*.exe to start child processes. They must match the
 #   variant of the GLib DLL (our glib overlay port installs the debug ones to

@@ -48,7 +48,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-deps.ps1 [-Fea
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-deps-smoke.ps1
 ```
 
-[tests/run-deps-smoke.ps1](../tests/run-deps-smoke.ps1) builds [tests/deps-smoke](../tests/deps-smoke) with the vcpkg toolchain in Debug and Release, finds the libraries the way Inkscape does (pkg-config modules, FindIconv, FindIntl), runs the programs, which call into every library, and checks that each configuration loads the DLLs of the matching variant. Each program's output goes to `<name>.log` in its build folder, and the rendered PNGs of `smoke_text` and `smoke_textmm` land there too.
+[tests/run-deps-smoke.ps1](../tests/run-deps-smoke.ps1) builds [tests/deps-smoke](../tests/deps-smoke) with the vcpkg toolchain in Debug and RelWithDebInfo (the configurations of the Inkscape presets; plain Release has no PDB, so stack traces lack names), finds the libraries the way Inkscape does (pkg-config modules, FindIconv, FindIntl), runs the programs, which call into every library, and checks that each configuration loads the DLLs of the matching variant. Each program's output goes to `<name>.log` in its build folder, and the rendered PNGs of `smoke_text` and `smoke_textmm` land there too.
 
 ## GUI programs
 

@@ -8,6 +8,45 @@
       "name": "pkgconf",
       "host": true
     },
+    "bdwgc",
+    "boost-algorithm",
+    "boost-array",
+    {
+      "name": "boost-asio",
+      "default-features": false
+    },
+    "boost-assign",
+    "boost-bimap",
+    "boost-compute",
+    "boost-concept-check",
+    "boost-config",
+    "boost-container",
+    "boost-container-hash",
+    "boost-core",
+    "boost-functional",
+    "boost-headers",
+    "boost-interval",
+    "boost-intrusive",
+    "boost-iterator",
+    "boost-math",
+    "boost-mpl",
+    "boost-multi-index",
+    "boost-optional",
+    "boost-preprocessor",
+    "boost-ptr-container",
+    "boost-range",
+    "boost-smart-ptr",
+    "boost-spirit",
+    {
+      "name": "boost-stacktrace",
+      "default-features": false,
+      "features": [
+        "windbg"
+      ]
+    },
+    "boost-static-assert",
+    "boost-unordered",
+    "boost-utility",
     "brotli",
     "bzip2",
     {
@@ -19,6 +58,7 @@
       ]
     },
     "cairomm",
+    "double-conversion",
     "expat",
     "fontconfig",
     "freetype",
@@ -36,6 +76,8 @@
     "glib",
     "glibmm",
     "graphene",
+    "gsl",
+    "gtest",
     "gtk",
     "gtkmm",
     {
@@ -46,6 +88,7 @@
       ]
     },
     "icu",
+    "lcms",
     "libffi",
     "libepoxy",
     "libiconv",
@@ -58,6 +101,7 @@
     "pangomm",
     "pcre2",
     "pixman",
+    "potrace",
     "tiff",
     "zlib"
   ]

@@ -1,0 +1,6 @@
+potrace provides no CMake config; find it with find_path/find_library:
+
+  find_path(POTRACE_INCLUDE_DIR NAMES potracelib.h)
+  find_library(POTRACE_LIBRARY NAMES potrace)
+  target_include_directories(main PRIVATE ${POTRACE_INCLUDE_DIR})
+  target_link_libraries(main PRIVATE ${POTRACE_LIBRARY})
