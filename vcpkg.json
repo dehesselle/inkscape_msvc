@@ -4,6 +4,24 @@
   "version-string": "0",
   "description": "Dependencies for building Inkscape with MSVC",
   "dependencies": [
+    {
+      "name": "pkgconf",
+      "host": true
+    },
+    "brotli",
+    "bzip2",
+    "expat",
+    "freetype",
+    "gettext-libintl",
+    "icu",
+    "libffi",
+    "libiconv",
+    "libjpeg-turbo",
+    "libpng",
+    "libxml2",
+    "libxslt",
+    "pcre2",
+    "tiff",
     "zlib"
   ]
 }

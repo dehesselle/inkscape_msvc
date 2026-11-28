@@ -25,5 +25,5 @@ inkscape_msvc (this repo)                    Inkscape checkout (prepared by setu
 3. **Inkscape's CMake is the only build description.** No hand-written `.sln` or `.vcxproj`, so the Windows build cannot drift from everyone else's.
 4. **Never modify tracked files of the Inkscape checkout outside the patch series.** Generated developer files (`CMakeUserPresets.json`, `.vs/`) are untracked and listed in `.git/info/exclude`.
 5. **Devlibs are built with the oldest supported toolset (VS 2022, v143),** because the toolset that links must be at least as new as the toolset that built the libraries.
-6. **Everything is pinned:** the vcpkg baseline, the Inkscape commit, and the tool versions in `scripts/bootstrap.ps1`. Bumping any of them is a deliberate, recorded step.
+6. **Everything is pinned:** the vcpkg baseline, the Inkscape commit, the compiler (a fixed-version Visual Studio Build Tools, selected through `VCPKG_VISUAL_STUDIO_PATH`), and the tool versions in `scripts/bootstrap.ps1`. Bumping any of them is a deliberate, recorded step. A different compiler binary invalidates every binary cache entry.
 7. **Every script in `scripts/` runs on its own** on a Windows machine. Our devbox tooling (justfile, `.devbox/`) is private convenience and is not committed.

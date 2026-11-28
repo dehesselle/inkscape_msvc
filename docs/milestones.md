@@ -8,12 +8,15 @@ This document is the milestone plan for the MSVC build and the log of what each 
 | --- | --- |
 | vcpkg baseline | `9eec002df1cd109f8f104cd966a763daf9751489` (tag 2026.10.16) |
 | Inkscape commit | `8d4435f6cf68215aed00dfd8a092812fea8a8a13` (master, 2026-11-28) |
+| Compiler | Visual Studio 2022 Build Tools 17.14.45 (build 17.14.37906.3), MSVC 14.44.35207, `cl.exe` 19.44.35230 |
+| vcpkg tool | 2026-09-26 (pinned by the baseline checkout) |
 
 ## Log
 
 | Milestone | Date | Result |
 | --- | --- | --- |
 | M0 | 2026-11-28 | Done. Fresh `cpu.huge` box: `bootstrap.ps1` installs VS 2022 17.14 (MSVC 14.44.35207), Git 2.56.1, Python 3.14.10, 7-Zip 26.06, vcpkg tool 2026-09-26; a second run reports `Changes: none`. Manifest install of zlib (debug + release) took 24 s including tool downloads, and a reinstall restored 3 packages from the binary cache. vcpkg downloads a private msys2 pkgconf even for zlib, to fix up `.pc` files. |
+| M1 | 2026-11-28 | Done. 23 packages (15 libraries + pkgconf + vcpkg helpers) built in 23 min on 16 vCPUs. The autotools ports libiconv (6.3 min), gettext-libintl (4.9), ICU (5.1) and libffi (3.8) take most of the time, everything else seconds. `tests/run-deps-smoke.ps1` links and calls every library in Debug and Release and checks the DLL variants. A reinstall restores all 23 from the cache in 1.6 s (cache 0.1 GB). Then switched to the pinned Build Tools compiler: the cache still hits, so the compiler hash is path-independent. Note: `libintl_version` (a data symbol without `dllimport`) can't be linked from the DLL; functions work. |
 
 ## Plan
 

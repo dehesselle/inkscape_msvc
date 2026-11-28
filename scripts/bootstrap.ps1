@@ -3,8 +3,9 @@
     Provision a Windows machine to build Inkscape and its dependencies with MSVC.
 
 .DESCRIPTION
-    Installs Visual Studio 2022 Community (C++ workload), Git, Python and 7-Zip,
-    clones vcpkg at the baseline from vcpkg-configuration.json, and sets up the
+    Installs Visual Studio 2022 Build Tools at a pinned version (the compiler
+    used by vcpkg and our builds), Visual Studio 2022 Community as IDE (unless
+    -NoIde), Git, Python and 7-Zip, clones vcpkg at the baseline from vcpkg-configuration.json, and sets up the
     vcpkg binary cache and download folders. Optionally configures autologon so
     GUI programs can run in an interactive desktop session.
 
@@ -32,7 +33,7 @@ param(
     [string]$Downloads = 'C:\vcpkg-downloads',
     [string]$WorkRoot = 'C:\work',
     [string]$AutologonPasswordFile,
-    [switch]$SkipVisualStudio,
+    [switch]$NoIde,
     [switch]$SkipDefenderExclusions
 )
 
@@ -49,9 +50,24 @@ $PythonDir        = 'C:\Program Files\Python314'
 $SevenZipVersion  = '26.06'
 $SevenZipUrl      = 'https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe'
 $SevenZipDir      = 'C:\Program Files\7-Zip'
-$VsBootstrapperUrl = 'https://aka.ms/vs/17/release/vs_community.exe'
-$VsVersionRange   = '[17.0,18.0)'
-$VsComponents     = @(
+# The compiler is pinned through a fixed-version Build Tools bootstrapper:
+# vcpkg's binary cache keys include a hash of the compiler, and the devlibs
+# must always be built with the same toolset. Microsoft publishes fixed-version
+# bootstrappers for Build Tools, Professional and Enterprise, not Community, so
+# the Community IDE follows its release channel and is not used for builds.
+# Source: https://learn.microsoft.com/en-us/visualstudio/releases/2022/release-history
+$BuildToolsVersion      = '17.14.45'
+$BuildToolsVersionRange = '[17.14.37906.3,17.14.37906.4)'
+$BuildToolsUrl          = 'https://download.visualstudio.microsoft.com/download/pr/95995f57-8355-4ff5-8d90-a7e1669fb3b3/310c13b8238876afb4e823a91112230ee2d2c5a45c431d4062af7aadedff9c4c/vs_BuildTools.exe'
+$BuildToolsSha256       = '310c13b8238876afb4e823a91112230ee2d2c5a45c431d4062af7aadedff9c4c'
+$BuildToolsComponents   = @(
+    'Microsoft.VisualStudio.Workload.VCTools',
+    'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+    'Microsoft.VisualStudio.Component.VC.CMake.Project',
+    'Microsoft.VisualStudio.Component.Windows11SDK.26100'
+)
+$CommunityUrl           = 'https://aka.ms/vs/17/release/vs_community.exe'
+$CommunityComponents    = @(
     'Microsoft.VisualStudio.Workload.NativeDesktop',
     'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
     'Microsoft.VisualStudio.Component.VC.CMake.Project',
@@ -72,12 +88,19 @@ function Invoke-Native {
     if ($LASTEXITCODE -ne 0) { throw "'$FilePath $($ArgumentList -join ' ')' failed with exit code $LASTEXITCODE" }
 }
 
-function Get-Download([string]$Url) {
+function Get-Download([string]$Url, [string]$Sha256) {
     New-Item -ItemType Directory -Force $DownloadDir | Out-Null
     $file = Join-Path $DownloadDir ([IO.Path]::GetFileName(([Uri]$Url).AbsolutePath))
+    if ($Sha256 -and (Test-Path $file) -and (Get-FileHash -Algorithm SHA256 $file).Hash -ne $Sha256) {
+        Remove-Item $file   # e.g. a file of the same name from another version
+    }
     if (-not (Test-Path $file)) {
         Write-Host "    downloading $Url"
         Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile "$file.part"
+        if ($Sha256 -and (Get-FileHash -Algorithm SHA256 "$file.part").Hash -ne $Sha256) {
+            Remove-Item "$file.part"
+            throw "SHA256 mismatch for $Url"
+        }
         Move-Item "$file.part" $file
     }
     return $file
@@ -199,22 +222,30 @@ if ($sevenZipHave -notlike "$SevenZipVersion*") {
 } else { Write-Ok "7-Zip $sevenZipHave" }
 Add-MachinePath $SevenZipDir
 
-if (-not $SkipVisualStudio) {
-    Write-Step 'Visual Studio 2022 Community with C++ workload'
+function Install-VsProduct([string]$Product, [string]$VersionRange, [string]$Url, [string]$Sha256, [string[]]$Components) {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-    $vsArgs = @('-version', $VsVersionRange, '-products', '*', '-requires') + $VsComponents + @('-property', 'installationPath')
+    $vsArgs = @('-version', $VersionRange, '-products', "Microsoft.VisualStudio.Product.$Product", '-requires') +
+              $Components + @('-property', 'installationPath')
     $vsPath = if (Test-Path $vswhere) { & $vswhere @vsArgs | Select-Object -First 1 } else { $null }
-    if (-not $vsPath) {
-        $installer = Get-Download $VsBootstrapperUrl
-        $installArgs = @('--quiet', '--wait', '--norestart', '--nocache', '--includeRecommended', '--addProductLang', 'en-US')
-        foreach ($c in $VsComponents) { $installArgs += @('--add', $c) }
-        Write-Host '    installing (takes 15-30 minutes)'
-        $code = Start-Installer $installer $installArgs @(0, 3010)
-        if ($code -eq 3010) { $script:RebootRequired = $true }
-        $vsPath = & $vswhere @vsArgs | Select-Object -First 1
-        if (-not $vsPath) { throw 'Visual Studio installed, but vswhere does not find the required components.' }
-        Add-Change "installed Visual Studio at $vsPath"
-    } else { Write-Ok $vsPath }
+    if ($vsPath) { Write-Ok $vsPath; return $vsPath }
+    $installer = Get-Download $Url $Sha256
+    $installArgs = @('--quiet', '--wait', '--norestart', '--nocache', '--includeRecommended', '--addProductLang', 'en-US')
+    foreach ($c in $Components) { $installArgs += @('--add', $c) }
+    Write-Host '    installing (takes 10-30 minutes)'
+    $code = Start-Installer $installer $installArgs @(0, 3010)
+    if ($code -eq 3010) { $script:RebootRequired = $true }
+    $vsPath = & $vswhere @vsArgs | Select-Object -First 1
+    if (-not $vsPath) { throw "Visual Studio $Product installed, but vswhere does not find it with the required components." }
+    Add-Change "installed Visual Studio $Product at $vsPath"
+    return $vsPath
+}
+
+Write-Step "Visual Studio Build Tools $BuildToolsVersion (pinned compiler for vcpkg and builds)"
+$buildToolsPath = Install-VsProduct 'BuildTools' $BuildToolsVersionRange $BuildToolsUrl $BuildToolsSha256 $BuildToolsComponents
+
+if (-not $NoIde) {
+    Write-Step 'Visual Studio 2022 Community (IDE)'
+    [void](Install-VsProduct 'Community' '[17.0,18.0)' $CommunityUrl '' $CommunityComponents)
 }
 
 Write-Step "vcpkg at baseline $VcpkgBaseline"
@@ -245,6 +276,8 @@ Set-MachineEnv 'VCPKG_DOWNLOADS' $Downloads
 Set-MachineEnv 'VCPKG_DEFAULT_BINARY_CACHE' $BinaryCache
 Set-MachineEnv 'VCPKG_BINARY_SOURCES' "clear;files,$BinaryCache,readwrite"
 Set-MachineEnv 'VCPKG_DISABLE_METRICS' '1'
+# Build with the pinned Build Tools even when a newer Visual Studio is installed.
+Set-MachineEnv 'VCPKG_VISUAL_STUDIO_PATH' $buildToolsPath
 Add-MachinePath $VcpkgRoot
 
 if ($AutologonPasswordFile) {

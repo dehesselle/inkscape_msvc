@@ -1,6 +1,6 @@
 # Development
 
-This document covers how this repository is worked on: provisioning a Windows build machine, building, and testing.
+This document covers how this repository is worked on: provisioning a Windows build machine, building the dependencies, and testing them.
 
 ## Build machine
 
@@ -10,7 +10,14 @@ All builds run on a Windows machine provisioned by [scripts/bootstrap.ps1](../sc
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\bootstrap.ps1
 ```
 
-It installs Visual Studio 2022 Community with the C++ workload, Git, Python and 7-Zip, clones vcpkg to `C:\vcpkg` at the baseline from [vcpkg-configuration.json](../vcpkg-configuration.json), and sets these machine environment variables:
+It installs:
+
+- **Visual Studio 2022 Build Tools 17.14.45** (MSVC 14.44) from Microsoft's fixed-version bootstrapper. This is the compiler for vcpkg and all our builds. It is pinned because vcpkg's binary cache keys include a hash of the compiler binary, and devlibs must always come from the same toolset.
+- **Visual Studio 2022 Community** as the IDE, following its release channel (Microsoft offers no fixed-version Community bootstrapper). `-NoIde` skips it.
+- Git, Python and 7-Zip at pinned versions.
+- vcpkg in `C:\vcpkg`, checked out at the baseline from [vcpkg-configuration.json](../vcpkg-configuration.json).
+
+It sets these machine environment variables:
 
 | Variable | Value |
 | --- | --- |
@@ -18,10 +25,29 @@ It installs Visual Studio 2022 Community with the C++ workload, Git, Python and 
 | `VCPKG_DOWNLOADS` | `C:\vcpkg-downloads` |
 | `VCPKG_DEFAULT_BINARY_CACHE` | `C:\vcpkg-cache` |
 | `VCPKG_BINARY_SOURCES` | `clear;files,C:\vcpkg-cache,readwrite` |
+| `VCPKG_VISUAL_STUDIO_PATH` | the Build Tools installation, so vcpkg ignores the newer Community toolset |
 
 It also enables long paths and adds Defender exclusions for the build folders. With `-AutologonPasswordFile <file>` it configures autologon, so GUI programs can be started in an interactive desktop session for screenshots. A second run reports `Changes: none`.
 
-Visual Studio's Developer prompt sets `VCPKG_ROOT` to the copy of vcpkg bundled with Visual Studio. Scripts in this repository therefore call `C:\vcpkg\vcpkg.exe` by path.
+The compiler hash in vcpkg's cache keys depends on the compiler binary, not its install path: a box with the same Build Tools version gets cache hits from another box's cache.
+
+Visual Studio's developer environment sets `VCPKG_ROOT` to the copy of vcpkg bundled with Visual Studio. [scripts/VsDevShell.ps1](../scripts/VsDevShell.ps1) (`Enter-InkscapeVsDevShell`) enters the developer environment of `VCPKG_VISUAL_STUDIO_PATH` and keeps our `VCPKG_ROOT`.
+
+## Building the dependencies
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-deps.ps1 [-Features <f1>,<f2>]
+```
+
+[scripts/build-deps.ps1](../scripts/build-deps.ps1) runs vcpkg in manifest mode for `x64-windows` (debug and release) and installs into `vcpkg_installed\`. The vcpkg output goes to `logs\deps-<timestamp>\vcpkg-install.log` (or `-LogDir`). When a port fails, the logs of the failed port are copied from vcpkg's buildtrees into the same folder.
+
+## Testing the dependencies
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-deps-smoke.ps1
+```
+
+[tests/run-deps-smoke.ps1](../tests/run-deps-smoke.ps1) builds [tests/deps-smoke](../tests/deps-smoke) with the vcpkg toolchain in Debug and Release, finds the libraries the way Inkscape does (pkg-config modules, FindIconv, FindIntl), runs the program, which calls into every library, and checks that each configuration loads the DLLs of the matching variant.
 
 ## Remote devboxes
 

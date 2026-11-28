@@ -5,3 +5,8 @@ justfile
 # Local Inkscape working copy and caches
 work/
 .cache/
+
+# Build outputs
+vcpkg_installed/
+build/
+logs/
