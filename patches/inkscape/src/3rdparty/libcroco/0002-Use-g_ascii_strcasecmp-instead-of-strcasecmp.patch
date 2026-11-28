@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sat, 28 Nov 2026 22:38:39 +0100
+Subject: [PATCH 2/2] Use g_ascii_strcasecmp instead of strcasecmp
+
+strcasecmp is POSIX; MSVC doesn't have it, and C compiles the call
+with an implicit declaration, so it only fails at link time. The rest
+of libcroco uses GLib's g_ascii_strcasecmp already.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/cr-sel-eng.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/cr-sel-eng.c b/src/cr-sel-eng.c
+index 8356d2add59373b1047f30bf63c18493a5fea6ee..8e13fe8d3c9dbcacfd1af6d0be79ff6e9809686d 100644
+--- a/src/cr-sel-eng.c
++++ b/src/cr-sel-eng.c
+@@ -249,7 +249,7 @@ lang_pseudo_class_handler (CRSelEng *const a_this,
+                 char *val = node_iface->getProp (node, "lang");
+                 if (!val) val = node_iface->getProp (node, "xml:lang");
+                 if (val) {
+-                        if (!strcasecmp(val, a_sel->content.pseudo->term->content.str->stryng->str)) {
++                        if (!g_ascii_strcasecmp(val, a_sel->content.pseudo->term->content.str->stryng->str)) {
+                                 result = TRUE;
+                                 break;
+                         }

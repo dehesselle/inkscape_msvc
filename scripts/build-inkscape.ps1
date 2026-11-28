@@ -14,6 +14,10 @@
     msvc-debug, msvc-relwithdebinfo (Ninja) or msvc-vs (Visual Studio
     solution; build with -Configuration).
 
+.PARAMETER KeepGoing
+    Ninja presets: keep building after errors ("ninja -k 0"), to collect
+    all compile errors in one run.
+
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-inkscape.ps1 -InkscapeDir C:\work\inkscape -Preset msvc-relwithdebinfo -Build
 #>
@@ -26,7 +30,8 @@ param(
     [string[]]$Target = @(),
     [switch]$Fresh,
     [string]$LogDir,
-    [int]$Jobs = 0
+    [int]$Jobs = 0,
+    [switch]$KeepGoing
 )
 
 $ErrorActionPreference = 'Stop'
@@ -71,6 +76,7 @@ try {
         if ($Preset -eq 'msvc-vs') { $buildArgs += @('--config', $Configuration) }
         if ($Target) { $buildArgs += @('--target') + $Target }
         if ($Jobs -gt 0) { $buildArgs += @('--parallel', "$Jobs") }
+        if ($KeepGoing -and $Preset -ne 'msvc-vs') { $buildArgs += @('--', '-k', '0') }
         $code = Invoke-Logged (Join-Path $LogDir 'build.log') 'cmake' $buildArgs
         if ($code -ne 0) { Write-Host "BUILD FAILED (exit code $code); log in $LogDir"; exit $code }
     }

@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sat, 28 Nov 2026 22:42:35 +0100
+Subject: [PATCH 10/19] CMake: Fix linking the Windows executables with MSVC
+
+- inkscape.rc embeds inkscape-manifest.xml as resource 1 of type
+  RT_MANIFEST. MSVC's linker generates and embeds a manifest by
+  default, which makes it a duplicate resource (CVT1100, LNK1123).
+  MinGW's linker doesn't add one. Pass /MANIFEST:NO.
+- The linker names the incremental link database after the output
+  without its extension, so inkscape.com and inkscape.exe (and
+  inkview.com and inkview.exe) would share one, and they are linked in
+  parallel (LNK1104). Give the console executables their own.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/CMakeLists.txt | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index b20617330a18f29efaefcf629724c612a059cc6f..df80d7a74a6bbb5c1cc1780151ad30464c58e5e7 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -332,6 +332,18 @@ if(WIN32)
+       target_link_options(inkview PRIVATE /ENTRY:mainCRTStartup)
+     endif()
+   endif()
++  if(MSVC)
++    # The resource files embed inkscape-manifest.xml; without /MANIFEST:NO the
++    # linker adds its own manifest, a duplicate resource (CVT1100).
++    foreach(target inkscape inkview inkscape_com inkview_com)
++      target_link_options(${target} PRIVATE /MANIFEST:NO)
++    endforeach()
++    # inkscape.com would share the incremental link database inkscape.ilk
++    # with inkscape.exe (the linker names it after the output without its
++    # extension), and they are linked in parallel (LNK1104).
++    target_link_options(inkscape_com PRIVATE /ILK:$<TARGET_FILE_DIR:inkscape_com>/inkscape.com.ilk)
++    target_link_options(inkview_com PRIVATE /ILK:$<TARGET_FILE_DIR:inkview_com>/inkview.com.ilk)
++  endif()
+ endif()
+ 
+ 

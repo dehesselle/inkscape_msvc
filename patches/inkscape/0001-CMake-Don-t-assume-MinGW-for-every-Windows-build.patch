@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sat, 28 Nov 2026 21:20:30 +0100
-Subject: [PATCH 1/7] CMake: Don't assume MinGW for every Windows build
+Subject: [PATCH 01/19] CMake: Don't assume MinGW for every Windows build
 
 Windows builds always loaded the MSYS2/MinGW environment, which stops
 with a fatal error outside MSYS2, set windres as resource compiler and

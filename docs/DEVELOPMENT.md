@@ -14,7 +14,7 @@ It installs:
 
 - **Visual Studio 2022 Build Tools 17.14.45** (MSVC 14.44) from Microsoft's fixed-version bootstrapper. This is the compiler for vcpkg and all our builds. It is pinned because vcpkg's binary cache keys include a hash of the compiler binary, and devlibs must always come from the same toolset.
 - **Visual Studio 2022 Community** as the IDE, following its release channel (Microsoft offers no fixed-version Community bootstrapper). `-NoIde` skips it.
-- Git, Python and 7-Zip at pinned versions.
+- Git, Python and 7-Zip at pinned versions. Inkscape's build runs Python scripts (found by CMake's FindPython3).
 - Debugging Tools for Windows (`cdb.exe` in `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64`) from the Windows SDK installer, to get stack traces of crashes over SSH, e.g. `cdb -g -G -c "g; kn 30; q" program.exe`.
 - vcpkg in `C:\vcpkg`, checked out at the baseline from [vcpkg-configuration.json](../vcpkg-configuration.json).
 
@@ -58,10 +58,10 @@ Prepare a checkout (clone if needed, apply the series, branch `msvc`) and config
 
 ```powershell
 scripts\prepare-inkscape.ps1 -InkscapeDir C:\work\inkscape
-scripts\build-inkscape.ps1 -InkscapeDir C:\work\inkscape -Preset msvc-relwithdebinfo [-Build] [-Fresh]
+scripts\build-inkscape.ps1 -InkscapeDir C:\work\inkscape -Preset msvc-relwithdebinfo [-Build [-KeepGoing]] [-Fresh]
 ```
 
-[scripts/build-inkscape.ps1](../scripts/build-inkscape.ps1) enters the MSVC developer environment, regenerates `CMakeUserPresets.json` ([scripts/write-presets.ps1](../scripts/write-presets.ps1)) and runs `cmake --preset`; with `-Build` also `cmake --build`. Logs go to `logs\inkscape-<preset>\` (or `-LogDir`). Presets: `msvc-debug` and `msvc-relwithdebinfo` (Ninja), `msvc-vs` (Visual Studio solution with Debug and RelWithDebInfo; on build machines it uses the pinned Build Tools through `CMAKE_GENERATOR_INSTANCE`).
+[scripts/build-inkscape.ps1](../scripts/build-inkscape.ps1) enters the MSVC developer environment, regenerates `CMakeUserPresets.json` ([scripts/write-presets.ps1](../scripts/write-presets.ps1)) and runs `cmake --preset`; with `-Build` also `cmake --build` (`-KeepGoing`: Ninja continues after errors, to collect all compile errors in one run; `-Configuration Debug` for `msvc-vs`). Logs go to `logs\inkscape-<preset>\` (or `-LogDir`). Presets: `msvc-debug` and `msvc-relwithdebinfo` (Ninja), `msvc-vs` (Visual Studio solution with Debug and RelWithDebInfo; on build machines it uses the pinned Build Tools through `CMAKE_GENERATOR_INSTANCE`).
 
 To change a patch, edit the maintainer working copy `work\inkscape` (gitignored), on branch `msvc` in the superproject and in each submodule you change:
 

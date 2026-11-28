@@ -1,0 +1,164 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sat, 28 Nov 2026 22:08:47 +0100
+Subject: [PATCH 14/19] Avoid constructs that MSVC rejects
+
+- std::to_array({T{...}, {...}}): MSVC deduces T from the first element
+  but then fails to initialize the other elements from their braced
+  lists. Name the element type explicitly.
+- cond ? Dialog(a) : Dialog(): MSVC asks for the deleted copy
+  constructor, although C++17 guarantees copy elision here.
+- A nested class accessing a protected member of its enclosing class
+  through a pointer to it: MSVC denies the access. Use the public
+  accessor.
+- size_t{e} for an unscoped enum: its underlying type is int with MSVC
+  (unsigned with GCC, which chooses it from the values), so the list
+  initialization narrows. Use static_cast.
+- Include the standard headers for std::string, std::logic_error and
+  std::accumulate, which libstdc++ pulls in through other headers.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/colors/gradient-averager.cpp                   |  1 +
+ src/display/control/ctrl-handle-styling.h          |  2 +-
+ src/extension/prefdialog/parameter-optiongroup.cpp |  4 ++--
+ src/ui/dialog/choose-file-utils.h                  |  1 +
+ src/ui/dialog/document-properties.cpp              |  2 +-
+ src/ui/dialog/new-from-template.cpp                | 11 +++++++++--
+ src/ui/toolbar/page-toolbar.cpp                    |  2 +-
+ src/ui/tools/calligraphic-tool.cpp                 |  1 +
+ src/ui/widget/gradient-editor.cpp                  |  2 +-
+ 9 files changed, 18 insertions(+), 8 deletions(-)
+
+diff --git a/src/colors/gradient-averager.cpp b/src/colors/gradient-averager.cpp
+index 10f9a05aa820a54b6fbc09e9064528233b23e2a9..252bc0d09525f5c2bc3658af331022739b40e4f4 100644
+--- a/src/colors/gradient-averager.cpp
++++ b/src/colors/gradient-averager.cpp
+@@ -2,6 +2,7 @@
+ #include "gradient-averager.h"
+ 
+ #include <cassert>
++#include <stdexcept>
+ 
+ #include "utils.h"
+ 
+diff --git a/src/display/control/ctrl-handle-styling.h b/src/display/control/ctrl-handle-styling.h
+index 2a1b01a8da6a404dd9294f922f12270d3ea77e3d..bdad9b3ea97eb8ffcbfb9e2b3b0d82dbf3b76272 100644
+--- a/src/display/control/ctrl-handle-styling.h
++++ b/src/display/control/ctrl-handle-styling.h
+@@ -45,7 +45,7 @@ template <> struct std::hash<Inkscape::Handles::TypeState>
+ {
+     size_t operator()(Inkscape::Handles::TypeState const &handle) const
+     {
+-        return (size_t{handle.type} << 3) |
++        return (static_cast<size_t>(handle.type) << 3) |
+                (size_t{handle.selected} << 2) |
+                (size_t{handle.hover} << 1) |
+                (size_t{handle.click});
+diff --git a/src/extension/prefdialog/parameter-optiongroup.cpp b/src/extension/prefdialog/parameter-optiongroup.cpp
+index 1c3f6d5a8fc54a3b2c003d43ee445383e72ca386..a0c6bdab17f36f5433dfd1633d497996ff352282 100644
+--- a/src/extension/prefdialog/parameter-optiongroup.cpp
++++ b/src/extension/prefdialog/parameter-optiongroup.cpp
+@@ -319,7 +319,7 @@ ParamOptionGroup::ParamOptionGroupOption::ParamOptionGroupOption(Inkscape::XML::
+         }
+     } else {
+         g_warning("Missing content in option of parameter '%s' in extension '%s'.",
+-                  parent->_name, _extension->get_id());
++                  parent->name(), _extension->get_id());
+     }
+ 
+     // get string value of option
+@@ -336,7 +336,7 @@ ParamOptionGroup::ParamOptionGroupOption::ParamOptionGroupOption(Inkscape::XML::
+             }
+         } else {
+             g_warning("Missing value for option '%s' of parameter '%s' in extension '%s'.",
+-                      _text.c_str(), parent->_name, _extension->get_id());
++                      _text.c_str(), parent->name(), _extension->get_id());
+         }
+     }
+ 
+diff --git a/src/ui/dialog/choose-file-utils.h b/src/ui/dialog/choose-file-utils.h
+index a78906c1ee03b536761a753b96e1b6fc6a91dfa8..b84d54ae4e70dc8e97439339013958715dcf2cf5 100644
+--- a/src/ui/dialog/choose-file-utils.h
++++ b/src/ui/dialog/choose-file-utils.h
+@@ -3,6 +3,7 @@
+ #ifndef SEEN_CHOOSE_FILE_FILTER_H
+ #define SEEN_CHOOSE_FILE_FILTER_H
+ 
++#include <string>
+ #include <glibmm/refptr.h>
+ 
+ namespace Gio {
+diff --git a/src/ui/dialog/document-properties.cpp b/src/ui/dialog/document-properties.cpp
+index 0d2e70caf441bbd4ed5f905875b3ae385f95087f..c69bae20e3ba324c1322047438fb4c48fe4f9d4f 100644
+--- a/src/ui/dialog/document-properties.cpp
++++ b/src/ui/dialog/document-properties.cpp
+@@ -1651,7 +1651,7 @@ void DocumentProperties::display_unit_change(const Inkscape::Util::Unit* doc_uni
+ 
+ namespace Widget {
+ 
+-static const auto grid_types = std::to_array({std::tuple
++static const auto grid_types = std::to_array<std::tuple<const char *, GridType, const char *>>({
+     {C_("Grid", "Rectangular"), GridType::RECTANGULAR, "grid-rectangular"},
+     {C_("Grid", "Axonometric"), GridType::AXONOMETRIC, "grid-axonometric"},
+     {C_("Grid", "Modular"), GridType::MODULAR, "grid-modular"}
+diff --git a/src/ui/dialog/new-from-template.cpp b/src/ui/dialog/new-from-template.cpp
+index 84e950bfe69b345442b4af3634350aedd6db6f62..3e82be1f656ab4834643a71e64fe99a73da1cfa7 100644
+--- a/src/ui/dialog/new-from-template.cpp
++++ b/src/ui/dialog/new-from-template.cpp
+@@ -98,8 +98,15 @@ void NewFromTemplate::_onClose(int responseCode)
+ 
+ void NewFromTemplate::load_new_from_template(Gtk::Window *parent)
+ {
+-    auto dl = parent ? NewFromTemplate(*parent) : NewFromTemplate();
+-    UI::dialog_run(dl);
++    // Not "auto dl = parent ? NewFromTemplate(*parent) : NewFromTemplate();":
++    // MSVC wants a copy constructor for that, although C++17 elides the copy.
++    if (parent) {
++        NewFromTemplate dl(*parent);
++        UI::dialog_run(dl);
++    } else {
++        NewFromTemplate dl;
++        UI::dialog_run(dl);
++    }
+ }
+ 
+ } // namespace
+diff --git a/src/ui/toolbar/page-toolbar.cpp b/src/ui/toolbar/page-toolbar.cpp
+index 105eab264310f95d9225a1adbbf80ef0fc584d82..a00420f6e2f88a0ca94b56aa0239f41fc0807a2b 100644
+--- a/src/ui/toolbar/page-toolbar.cpp
++++ b/src/ui/toolbar/page-toolbar.cpp
+@@ -126,7 +126,7 @@ PageToolbar::PageToolbar(Glib::RefPtr<Gtk::Builder> const &builder)
+         UI::popup_at(_margin_popover, _text_page_margins);
+     });
+ 
+-    auto const pairs = std::to_array({std::pair<UI::Widget::SpinButton &, BoxSide>
++    auto const pairs = std::to_array<std::pair<UI::Widget::SpinButton &, BoxSide>>({
+          {_margin_top, BoxSide::BOX_TOP},
+          {_margin_right, BoxSide::BOX_RIGHT},
+          {_margin_bottom, BoxSide::BOX_BOTTOM},
+diff --git a/src/ui/tools/calligraphic-tool.cpp b/src/ui/tools/calligraphic-tool.cpp
+index 0ec41d2c5a9405e2022c425b5afaa9164d72ef0f..52a46d47ddcac9d9dffedb9a3e57d62c93dd1d4e 100644
+--- a/src/ui/tools/calligraphic-tool.cpp
++++ b/src/ui/tools/calligraphic-tool.cpp
+@@ -24,6 +24,7 @@
+ 
+ #include "ui/tools/calligraphic-tool.h"
+ 
++#include <numeric>
+ #include <random>
+ 
+ #include <glibmm/i18n.h>
+diff --git a/src/ui/widget/gradient-editor.cpp b/src/ui/widget/gradient-editor.cpp
+index 8a61b5511c28748c58c8c68768a07aa9a1bf6d18..88e8ccfe36b2b3d475804b63359b3cb023af8a1e 100644
+--- a/src/ui/widget/gradient-editor.cpp
++++ b/src/ui/widget/gradient-editor.cpp
+@@ -38,7 +38,7 @@ using namespace Inkscape::IO;
+ using Inkscape::UI::Widget::ColorNotebook;
+ 
+ const std::array<std::tuple<SPGradientSpread, const char*, const char*>, 3>& sp_get_spread_repeats() {
+-    static auto const repeats = std::to_array({std::tuple
++    static auto const repeats = std::to_array<std::tuple<SPGradientSpread, const char *, const char *>>({
+         {SP_GRADIENT_SPREAD_PAD    , C_("Gradient repeat type", "None"),      "gradient-spread-pad"},
+         {SP_GRADIENT_SPREAD_REPEAT , C_("Gradient repeat type", "Direct"),    "gradient-spread-repeat"},
+         {SP_GRADIENT_SPREAD_REFLECT, C_("Gradient repeat type", "Reflected"), "gradient-spread-reflect"},

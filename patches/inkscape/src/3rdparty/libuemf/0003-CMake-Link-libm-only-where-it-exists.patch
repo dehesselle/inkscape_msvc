@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sat, 28 Nov 2026 22:24:37 +0100
+Subject: [PATCH 3/3] CMake: Link libm only where it exists
+
+MSVC has the math functions in its C runtime and no libm.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ CMakeLists.txt | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 99896d0cab3ff5b856c089fe7050c4bbb9786517..0cb2b6f0bdf96188d0d60baf2bec928564004e6b 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -41,7 +41,7 @@ target_sources(uemf PRIVATE
+ )
+ 
+ find_package(Iconv REQUIRED)
+-target_link_libraries(uemf PRIVATE Iconv::Iconv m)
++target_link_libraries(uemf PRIVATE Iconv::Iconv $<$<NOT:$<C_COMPILER_ID:MSVC>>:m>)
+ 
+ if(PROJECT_IS_TOP_LEVEL)
+     target_include_directories(uemf PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/include/libuemf>)
+@@ -61,7 +61,7 @@ if(PROJECT_IS_TOP_LEVEL)
+     function(libuemf_add_executable NAME)
+         add_executable(${NAME})
+         target_sources(${NAME} PRIVATE ${NAME}.c)
+-        target_link_libraries(${NAME} PRIVATE uemf m)
++        target_link_libraries(${NAME} PRIVATE uemf $<$<NOT:$<C_COMPILER_ID:MSVC>>:m>)
+     endfunction()
+ 
+     add_subdirectory(src/tools)

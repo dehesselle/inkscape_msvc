@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sat, 28 Nov 2026 21:40:38 +0100
-Subject: [PATCH 7/7] CMake: Depend on install/strip only if it exists
+Subject: [PATCH 07/19] CMake: Depend on install/strip only if it exists
 
 The Windows dist targets depend on install/strip, which CMake only
 creates when it finds a strip tool; MSVC has none, and configuring

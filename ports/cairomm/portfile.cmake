@@ -12,6 +12,15 @@ vcpkg_extract_source_archive(
         fix_include_path.patch
 )
 
+# inkscape_msvc: cairomm 1.19 added the platform headers to the umbrella
+# header cairomm.h. The win32 ones include <windows.h> (through
+# cairo-win32.h), whose unprefixed macros (IGNORE, near, DOUBLE_CLICK, ERROR,
+# ...) break gtkmm and pangomm headers included after it, and they need GDI
+# types that NOGDI (set by Inkscape) removes. cairomm 1.18 left them out, as
+# the comment in win32_surface.h still says; include them directly if needed.
+vcpkg_replace_string("${SOURCE_PATH}/cairomm/cairomm.h" "#include <cairomm/win32_font.h>" "")
+vcpkg_replace_string("${SOURCE_PATH}/cairomm/cairomm.h" "#include <cairomm/win32_surface.h>" "")
+
 vcpkg_configure_meson(
     SOURCE_PATH "${SOURCE_PATH}"
     OPTIONS

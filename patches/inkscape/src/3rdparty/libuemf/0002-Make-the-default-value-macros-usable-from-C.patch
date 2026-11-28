@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sat, 28 Nov 2026 22:13:09 +0100
+Subject: [PATCH 2/3] Make the default-value macros usable from C++
+
+U_RCL_DEF, U_RCL16_DEF, U_PAN_ALL0 and U_PAN_ALL1 expand to C compound
+literals, which C++ only has as a GCC and Clang extension; MSVC rejects
+them (C4576). In C++, use the equivalent functional cast with a braced
+initializer.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ include/libuemf/uemf.h | 9 +++++++++
+ include/libuemf/uwmf.h | 4 ++++
+ 2 files changed, 13 insertions(+)
+
+diff --git a/include/libuemf/uemf.h b/include/libuemf/uemf.h
+index da514e29831610bbecb648621be59818ddf19559..99057c51278ca8a0dd40162e249b3eff73bab587 100644
+--- a/include/libuemf/uemf.h
++++ b/include/libuemf/uemf.h
+@@ -597,7 +597,11 @@ typedef struct {
+ } U_RGBQUAD,
+   *PU_RGBQUAD;                              //!< WMF manual 2.2.2.20
+ 
++#ifdef __cplusplus  // compound literals are C only
++#define U_RCL_DEF U_RECTL{0,0,-1,-1}  //!< Use this when no bounds are needed. 
++#else
+ #define U_RCL_DEF (U_RECTL){0,0,-1,-1}  //!< Use this when no bounds are needed. 
++#endif
+ 
+ /** WMF manual 2.2.2.22
+   \brief Pair of values indicating x and y sizes.
+@@ -1865,8 +1869,13 @@ typedef struct {
+ } U_PANOSE,
+   *PU_PANOSE;                               //!< EMF manual 2.2.21
+ 
++#ifdef __cplusplus  // compound literals are C only
++#define    U_PAN_ALL0  U_PANOSE{0,0,0,0,0,0,0,0,0,0}  //!<  all U_PAN_ANY, have not seen this in an EMF file
++#define    U_PAN_ALL1  U_PANOSE{1,1,1,1,1,1,1,1,1,1}  //!<  all U_PAN_NO_FIT, this is what createfont() would have made
++#else
+ #define    U_PAN_ALL0  (U_PANOSE){0,0,0,0,0,0,0,0,0,0}  //!<  all U_PAN_ANY, have not seen this in an EMF file
+ #define    U_PAN_ALL1  (U_PANOSE){1,1,1,1,1,1,1,1,1,1}  //!<  all U_PAN_NO_FIT, this is what createfont() would have made
++#endif
+ 
+ /**
+   \brief For U_EMREXTCREATEFONTINDIRECTW elfw field
+diff --git a/include/libuemf/uwmf.h b/include/libuemf/uwmf.h
+index 529232ca90d43cafc147bde86f9900fbd91e5adf..d072c16f3d837a28e31a42c72b7e4cbe975c4c96 100644
+--- a/include/libuemf/uwmf.h
++++ b/include/libuemf/uwmf.h
+@@ -844,7 +844,11 @@ typedef struct {
+     int16_t  bottom;                        //!< bottom coordinate
+ } U_RECT16;
+ 
++#ifdef __cplusplus  // compound literals are C only
++#define U_RCL16_DEF U_RECT16{0,0,-1,-1}  //!< Use this when no bounds are needed. 
++#else
+ #define U_RCL16_DEF (U_RECT16){0,0,-1,-1}  //!< Use this when no bounds are needed. 
++#endif
+ 
+ /**  Region Object                         WMF manual 2.2.1.5
+ */
