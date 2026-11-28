@@ -1,0 +1,7 @@
+# Our own devbox tooling; nobody else can use it.
+justfile
+.devbox/
+
+# Local Inkscape working copy and caches
+work/
+.cache/

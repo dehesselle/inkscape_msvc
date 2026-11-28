@@ -1,0 +1,9 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "inkscape-msvc-deps",
+  "version-string": "0",
+  "description": "Dependencies for building Inkscape with MSVC",
+  "dependencies": [
+    "zlib"
+  ]
+}

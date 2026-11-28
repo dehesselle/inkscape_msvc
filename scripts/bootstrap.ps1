@@ -1,0 +1,272 @@
+<#
+.SYNOPSIS
+    Provision a Windows machine to build Inkscape and its dependencies with MSVC.
+
+.DESCRIPTION
+    Installs Visual Studio 2022 Community (C++ workload), Git, Python and 7-Zip,
+    clones vcpkg at the baseline from vcpkg-configuration.json, and sets up the
+    vcpkg binary cache and download folders. Optionally configures autologon so
+    GUI programs can run in an interactive desktop session.
+
+    The script is idempotent: every step checks the current state first, and a
+    second run reports "Changes: none".
+
+    Must run elevated (as Administrator). Windows PowerShell 5.1 or later.
+
+.PARAMETER ConfigFile
+    vcpkg-configuration.json to read the vcpkg baseline from.
+
+.PARAMETER AutologonPasswordFile
+    File containing the current user's password. When given, autologon is
+    configured for the current user (password stored in the registry in plain
+    text, so only use this on throwaway build machines).
+
+.EXAMPLE
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\bootstrap.ps1
+#>
+[CmdletBinding()]
+param(
+    [string]$ConfigFile,
+    [string]$VcpkgRoot = 'C:\vcpkg',
+    [string]$BinaryCache = 'C:\vcpkg-cache',
+    [string]$Downloads = 'C:\vcpkg-downloads',
+    [string]$WorkRoot = 'C:\work',
+    [string]$AutologonPasswordFile,
+    [switch]$SkipVisualStudio,
+    [switch]$SkipDefenderExclusions
+)
+
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest is very slow with a progress bar in PS 5.1
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+# Pinned tool versions. Bump deliberately.
+$GitVersion       = '2.56.1'
+$GitUrl           = 'https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.1/Git-2.56.1-64-bit.exe'
+$PythonVersion    = '3.14.10'
+$PythonUrl        = 'https://www.python.org/ftp/python/3.14.10/python-3.14.10-amd64.exe'
+$PythonDir        = 'C:\Program Files\Python314'
+$SevenZipVersion  = '26.06'
+$SevenZipUrl      = 'https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe'
+$SevenZipDir      = 'C:\Program Files\7-Zip'
+$VsBootstrapperUrl = 'https://aka.ms/vs/17/release/vs_community.exe'
+$VsVersionRange   = '[17.0,18.0)'
+$VsComponents     = @(
+    'Microsoft.VisualStudio.Workload.NativeDesktop',
+    'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+    'Microsoft.VisualStudio.Component.VC.CMake.Project',
+    'Microsoft.VisualStudio.Component.Windows11SDK.26100'
+)
+
+$script:Changes = New-Object System.Collections.Generic.List[string]
+$script:RebootRequired = $false
+$DownloadDir = Join-Path $env:TEMP 'inkscape-msvc-bootstrap'
+
+function Write-Step([string]$Message) { Write-Host "==> $Message" }
+function Write-Ok([string]$Message)   { Write-Host "    ok: $Message" }
+function Add-Change([string]$Message) { Write-Host "    changed: $Message"; $script:Changes.Add($Message) }
+
+function Invoke-Native {
+    param([Parameter(Mandatory)][string]$FilePath, [string[]]$ArgumentList = @())
+    & $FilePath @ArgumentList
+    if ($LASTEXITCODE -ne 0) { throw "'$FilePath $($ArgumentList -join ' ')' failed with exit code $LASTEXITCODE" }
+}
+
+function Get-Download([string]$Url) {
+    New-Item -ItemType Directory -Force $DownloadDir | Out-Null
+    $file = Join-Path $DownloadDir ([IO.Path]::GetFileName(([Uri]$Url).AbsolutePath))
+    if (-not (Test-Path $file)) {
+        Write-Host "    downloading $Url"
+        Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile "$file.part"
+        Move-Item "$file.part" $file
+    }
+    return $file
+}
+
+function Start-Installer([string]$File, [string[]]$Arguments, [int[]]$OkCodes = @(0)) {
+    # Start-Process joins arguments with spaces without quoting them.
+    $quoted = foreach ($a in $Arguments) {
+        if ($a -match '\s' -and $a -notmatch '"') {
+            if ($a -match '^([^=\s]+=)(.*)$') { $Matches[1] + '"' + $Matches[2] + '"' } else { '"' + $a + '"' }
+        } else { $a }
+    }
+    $p = Start-Process -FilePath $File -ArgumentList $quoted -Wait -PassThru -NoNewWindow
+    if ($OkCodes -notcontains $p.ExitCode) { throw "$File exited with code $($p.ExitCode)" }
+    return $p.ExitCode
+}
+
+function Update-SessionPath {
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
+                [Environment]::GetEnvironmentVariable('Path', 'User')
+}
+
+function Set-MachineEnv([string]$Name, [string]$Value) {
+    if ([Environment]::GetEnvironmentVariable($Name, 'Machine') -ne $Value) {
+        [Environment]::SetEnvironmentVariable($Name, $Value, 'Machine')
+        Add-Change "machine environment $Name=$Value"
+    } else { Write-Ok "$Name=$Value" }
+    Set-Item -Path "env:$Name" -Value $Value
+}
+
+function Add-MachinePath([string]$Dir) {
+    $parts = [Environment]::GetEnvironmentVariable('Path', 'Machine') -split ';' | Where-Object { $_ }
+    if ($parts -notcontains $Dir) {
+        [Environment]::SetEnvironmentVariable('Path', (($parts + $Dir) -join ';'), 'Machine')
+        Add-Change "added $Dir to machine PATH"
+    } else { Write-Ok "$Dir on machine PATH" }
+    Update-SessionPath
+}
+
+function Set-RegistryValue([string]$Path, [string]$Name, $Value, [string]$Type = 'String') {
+    if (-not (Test-Path $Path)) { New-Item -Path $Path -Force | Out-Null }
+    $current = (Get-ItemProperty -Path $Path -Name $Name -ErrorAction SilentlyContinue).$Name
+    if ("$current" -ne "$Value") {
+        New-ItemProperty -Path $Path -Name $Name -Value $Value -PropertyType $Type -Force | Out-Null
+        $shown = if ($Name -eq 'DefaultPassword') { '********' } else { $Value }
+        Add-Change "registry $Path\$Name=$shown"
+        return $true
+    }
+    Write-Ok "$Path\$Name"
+    return $false
+}
+
+# --------------------------------------------------------------------------
+
+$principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw 'bootstrap.ps1 must run elevated (as Administrator).'
+}
+
+if (-not $ConfigFile) {
+    # $PSScriptRoot is not reliable in param() defaults under Windows PowerShell 5.1.
+    $ConfigFile = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) '..\vcpkg-configuration.json'
+}
+$ConfigFile = (Resolve-Path $ConfigFile).Path
+$VcpkgBaseline = (Get-Content -Raw $ConfigFile | ConvertFrom-Json).'default-registry'.baseline
+if (-not $VcpkgBaseline) { throw "No default-registry.baseline in $ConfigFile" }
+
+Write-Step 'Long path support'
+[void](Set-RegistryValue 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' 'LongPathsEnabled' 1 'DWord')
+
+Write-Step 'Folders'
+foreach ($dir in @($WorkRoot, (Join-Path $WorkRoot 'logs'), $BinaryCache, $Downloads)) {
+    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force $dir | Out-Null; Add-Change "created $dir" }
+    else { Write-Ok $dir }
+}
+
+if (-not $SkipDefenderExclusions -and (Get-Command Add-MpPreference -ErrorAction SilentlyContinue)) {
+    Write-Step 'Defender exclusions for build folders (large speedup for compilers)'
+    $existing = @((Get-MpPreference).ExclusionPath)
+    foreach ($dir in @($WorkRoot, $VcpkgRoot, $BinaryCache, $Downloads)) {
+        if ($existing -notcontains $dir) { Add-MpPreference -ExclusionPath $dir; Add-Change "Defender exclusion $dir" }
+        else { Write-Ok "Defender excludes $dir" }
+    }
+}
+
+Write-Step "Git $GitVersion"
+$gitExe = 'C:\Program Files\Git\cmd\git.exe'
+$gitHave = if (Test-Path $gitExe) { (& $gitExe --version) } else { '' }
+if ($gitHave -notmatch [regex]::Escape("version $GitVersion")) {
+    $installer = Get-Download $GitUrl
+    [void](Start-Installer $installer @('/VERYSILENT', '/NORESTART', '/NOCANCEL', '/SP-', '/SUPPRESSMSGBOXES', '/o:PathOption=Cmd'))
+    Add-Change "installed Git $GitVersion"
+} else { Write-Ok $gitHave }
+Update-SessionPath
+if ((& $gitExe config --system --get core.longpaths) -ne 'true') {
+    Invoke-Native $gitExe @('config', '--system', 'core.longpaths', 'true')
+    Add-Change 'git core.longpaths=true'
+} else { Write-Ok 'git core.longpaths=true' }
+
+Write-Step "Python $PythonVersion"
+$pythonExe = Join-Path $PythonDir 'python.exe'
+$pythonHave = if (Test-Path $pythonExe) { (& $pythonExe --version) } else { '' }
+if ($pythonHave -ne "Python $PythonVersion") {
+    $installer = Get-Download $PythonUrl
+    # All-users default target is $PythonDir.
+    [void](Start-Installer $installer @('/quiet', 'InstallAllUsers=1', 'PrependPath=1', 'Include_test=0'))
+    Add-Change "installed Python $PythonVersion"
+} else { Write-Ok $pythonHave }
+Update-SessionPath
+
+Write-Step "7-Zip $SevenZipVersion"
+$sevenZipExe = Join-Path $SevenZipDir '7z.exe'
+$sevenZipHave = if (Test-Path $sevenZipExe) { (Get-Item $sevenZipExe).VersionInfo.ProductVersion } else { '' }
+if ($sevenZipHave -notlike "$SevenZipVersion*") {
+    $installer = Get-Download $SevenZipUrl
+    # Installs to C:\Program Files\7-Zip ($SevenZipDir); /D= fails when Start-Process passes it.
+    [void](Start-Installer $installer @('/S'))
+    Add-Change "installed 7-Zip $SevenZipVersion"
+} else { Write-Ok "7-Zip $sevenZipHave" }
+Add-MachinePath $SevenZipDir
+
+if (-not $SkipVisualStudio) {
+    Write-Step 'Visual Studio 2022 Community with C++ workload'
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    $vsArgs = @('-version', $VsVersionRange, '-products', '*', '-requires') + $VsComponents + @('-property', 'installationPath')
+    $vsPath = if (Test-Path $vswhere) { & $vswhere @vsArgs | Select-Object -First 1 } else { $null }
+    if (-not $vsPath) {
+        $installer = Get-Download $VsBootstrapperUrl
+        $installArgs = @('--quiet', '--wait', '--norestart', '--nocache', '--includeRecommended', '--addProductLang', 'en-US')
+        foreach ($c in $VsComponents) { $installArgs += @('--add', $c) }
+        Write-Host '    installing (takes 15-30 minutes)'
+        $code = Start-Installer $installer $installArgs @(0, 3010)
+        if ($code -eq 3010) { $script:RebootRequired = $true }
+        $vsPath = & $vswhere @vsArgs | Select-Object -First 1
+        if (-not $vsPath) { throw 'Visual Studio installed, but vswhere does not find the required components.' }
+        Add-Change "installed Visual Studio at $vsPath"
+    } else { Write-Ok $vsPath }
+}
+
+Write-Step "vcpkg at baseline $VcpkgBaseline"
+if (-not (Test-Path (Join-Path $VcpkgRoot '.git'))) {
+    Invoke-Native $gitExe @('clone', 'https://github.com/microsoft/vcpkg.git', $VcpkgRoot)
+    Add-Change "cloned vcpkg to $VcpkgRoot"
+}
+$head = (& $gitExe -C $VcpkgRoot rev-parse HEAD)
+if ($head -ne $VcpkgBaseline) {
+    $known = & $gitExe -C $VcpkgRoot rev-parse --verify --quiet "$VcpkgBaseline^{commit}"
+    if (-not $known) { Invoke-Native $gitExe @('-C', $VcpkgRoot, 'fetch', 'origin') }
+    Invoke-Native $gitExe @('-C', $VcpkgRoot, '-c', 'advice.detachedHead=false', 'checkout', '--detach', $VcpkgBaseline)
+    Add-Change "vcpkg checked out at $VcpkgBaseline"
+} else { Write-Ok "vcpkg at $head" }
+
+# bootstrap-vcpkg downloads the vcpkg tool version that the checkout pins.
+$toolStamp = Join-Path $VcpkgRoot '.bootstrapped-at'
+$vcpkgExe = Join-Path $VcpkgRoot 'vcpkg.exe'
+if (-not (Test-Path $vcpkgExe) -or -not (Test-Path $toolStamp) -or (Get-Content -Raw $toolStamp).Trim() -ne $VcpkgBaseline) {
+    Invoke-Native (Join-Path $VcpkgRoot 'bootstrap-vcpkg.bat') @('-disableMetrics')
+    Set-Content -Path $toolStamp -Value $VcpkgBaseline -Encoding Ascii
+    Add-Change 'bootstrapped vcpkg tool'
+} else { Write-Ok (& $vcpkgExe version | Select-Object -First 1) }
+
+Write-Step 'vcpkg environment'
+Set-MachineEnv 'VCPKG_ROOT' $VcpkgRoot
+Set-MachineEnv 'VCPKG_DOWNLOADS' $Downloads
+Set-MachineEnv 'VCPKG_DEFAULT_BINARY_CACHE' $BinaryCache
+Set-MachineEnv 'VCPKG_BINARY_SOURCES' "clear;files,$BinaryCache,readwrite"
+Set-MachineEnv 'VCPKG_DISABLE_METRICS' '1'
+Add-MachinePath $VcpkgRoot
+
+if ($AutologonPasswordFile) {
+    Write-Step "Autologon for $env:USERNAME"
+    $password = (Get-Content -Raw $AutologonPasswordFile).Trim()
+    $winlogon = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+    $changed = $false
+    $changed = (Set-RegistryValue $winlogon 'AutoAdminLogon' '1') -or $changed
+    $changed = (Set-RegistryValue $winlogon 'DefaultUserName' $env:USERNAME) -or $changed
+    $changed = (Set-RegistryValue $winlogon 'DefaultDomainName' $env:COMPUTERNAME) -or $changed
+    $changed = (Set-RegistryValue $winlogon 'DefaultPassword' $password) -or $changed
+    [void](Set-RegistryValue 'HKLM:\SOFTWARE\Microsoft\ServerManager' 'DoNotOpenServerManagerAtLogon' 1 'DWord')
+    # Keep the interactive session unlocked so screenshots of GUI programs work.
+    [void](Set-RegistryValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization' 'NoLockScreen' 1 'DWord')
+    [void](Set-RegistryValue 'HKCU:\Control Panel\Desktop' 'ScreenSaveActive' '0')
+    & powercfg /change monitor-timeout-ac 0
+    if ($changed) { $script:RebootRequired = $true }
+}
+
+Write-Step 'Summary'
+$disk = Get-PSDrive C
+'    free on C: {0:N1} GB of {1:N1} GB' -f ($disk.Free / 1GB), (($disk.Used + $disk.Free) / 1GB) | Write-Host
+if ($script:Changes.Count -eq 0) { Write-Host 'Changes: none' }
+else { Write-Host "Changes: $($script:Changes.Count)"; $script:Changes | ForEach-Object { Write-Host "  - $_" } }
+if ($script:RebootRequired) { Write-Host 'REBOOT REQUIRED' }
