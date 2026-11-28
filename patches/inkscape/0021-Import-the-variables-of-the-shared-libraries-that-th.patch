@@ -1,0 +1,113 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sat, 28 Nov 2026 23:51:33 +0100
+Subject: [PATCH 21/21] Import the variables of the shared libraries that the
+ tests use
+
+With MSVC, the executables and tests can only use a variable of a DLL
+through a declaration with __declspec(dllimport); MinGW imports them
+automatically. Mark the variables of inkscape_base that they use with
+INKSCAPE_BASE_DATA: Preferences::_instance (read by the inline
+Preferences::get()), Inkscape::GC::Core::_ops and Extension::db. The
+tests' shared library gets the same for DocPerCaseTest::_doc.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/extension/db.h            |  3 ++-
+ src/inkgc/gc-core.h           |  4 +++-
+ src/preferences.h             |  3 ++-
+ testfiles/doc-per-case-test.h | 10 +++++++++-
+ 4 files changed, 16 insertions(+), 4 deletions(-)
+
+diff --git a/src/extension/db.h b/src/extension/db.h
+index 834d156f15c02314e6ce697ab1b680dfe4f7eae3..4e64f615d289f7600ef4623d5f0aa4adefd1dcd8 100644
+--- a/src/extension/db.h
++++ b/src/extension/db.h
+@@ -24,6 +24,7 @@
+ #include <glib.h>
+ 
+ #include "extension.h"
++#include "inkscape-base-data.h"
+ 
+ namespace Inkscape::Extension {
+ 
+@@ -66,7 +67,7 @@ public:
+     std::vector<Effect*> get_effect_list();
+ }; /* class DB */
+ 
+-extern DB db;
++extern INKSCAPE_BASE_DATA DB db;
+ 
+ }  // namespace Inkscape::Extension
+ 
+diff --git a/src/inkgc/gc-core.h b/src/inkgc/gc-core.h
+index cbd4b7ef4c40d803285bcb318407e046a572cfa5..0da274931477a34e3cf64da6cb9ef5e393bf77ef 100644
+--- a/src/inkgc/gc-core.h
++++ b/src/inkgc/gc-core.h
+@@ -16,6 +16,8 @@
+ #include <new>
+ #include <cstdlib>
+ 
++#include "inkscape-base-data.h"
++
+ # include <gc.h>
+ 
+ namespace Inkscape {
+@@ -113,7 +115,7 @@ public:
+         return _ops.free(ptr);
+     }
+ private:
+-    static Ops _ops;
++    static INKSCAPE_BASE_DATA Ops _ops;
+ };
+ 
+ inline void init() {
+diff --git a/src/preferences.h b/src/preferences.h
+index 90cc90502cb118bc8c64af20257910e9b6bded00..024db886e460a8118490205cd5d7a689debf2592 100644
+--- a/src/preferences.h
++++ b/src/preferences.h
+@@ -25,6 +25,7 @@
+ #include <vector>
+ #include <2geom/point.h>
+ 
++#include "inkscape-base-data.h"
+ #include "xml/repr.h"
+ #include "util/scope_exit.h"
+ 
+@@ -772,7 +773,7 @@ private:
+     // privilege escalation methods for PrefNodeObserver
+     static _ObserverData *_get_pref_observer_data(Observer &o) { return o._data.get(); }
+ 
+-    static Preferences *_instance;
++    static INKSCAPE_BASE_DATA Preferences *_instance;
+ 
+ friend class PrefNodeObserver;
+ friend class Entry;
+diff --git a/testfiles/doc-per-case-test.h b/testfiles/doc-per-case-test.h
+index 24a8b88b759fa8769d56b7b5e2669d59aaa47fa4..9f849c8fe6897096d92396fd238221a73aec2a92 100644
+--- a/testfiles/doc-per-case-test.h
++++ b/testfiles/doc-per-case-test.h
+@@ -14,6 +14,14 @@
+ 
+ #include "document.h"
+ 
++// With MSVC, the tests can only use a variable of the DLL cpp_test_static_library
++// through a declaration with __declspec(dllimport) (see inkscape-base-data.h).
++#if defined(_MSC_VER) && !defined(cpp_test_static_library_EXPORTS)
++#define CPP_TEST_DATA __declspec(dllimport)
++#else
++#define CPP_TEST_DATA
++#endif
++
+ /**
+  * Simple fixture that creates a single SPDocument to be shared between all tests
+  * in this test case.
+@@ -24,7 +32,7 @@ protected:
+     static void SetUpTestCase();
+     static void TearDownTestCase();
+ 
+-    static std::unique_ptr<SPDocument> _doc;
++    static CPP_TEST_DATA std::unique_ptr<SPDocument> _doc;
+ };
+ 
+ /*

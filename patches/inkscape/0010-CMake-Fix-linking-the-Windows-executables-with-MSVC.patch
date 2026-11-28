@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sat, 28 Nov 2026 22:42:35 +0100
-Subject: [PATCH 10/19] CMake: Fix linking the Windows executables with MSVC
+Subject: [PATCH 10/21] CMake: Fix linking the Windows executables with MSVC
 
 - inkscape.rc embeds inkscape-manifest.xml as resource 1 of type
   RT_MANIFEST. MSVC's linker generates and embeds a manifest by

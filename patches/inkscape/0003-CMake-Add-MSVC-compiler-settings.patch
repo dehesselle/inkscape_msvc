@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sat, 28 Nov 2026 21:21:07 +0100
-Subject: [PATCH 03/19] CMake: Add MSVC compiler settings
+Subject: [PATCH 03/21] CMake: Add MSVC compiler settings
 
 Compile UTF-8 sources as UTF-8, allow large object files, and use the
 standards-conforming modes GCC and Clang have by default. Define
@@ -9,38 +9,11 @@ _USE_MATH_DEFINES for M_PI and friends and NOMINMAX against the min/max
 macros of windows.h. With Visual Studio generators, compile with /MP:
 MSBuild compiles the files of a project one at a time otherwise.
 
-Build inkscape_base as a static library by default. It has no export
-annotations: MinGW exports all of its symbols, but a DLL built with
-MSVC can export at most 65535 symbols, and inkscape_base has 155920
-(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS fails with LNK1189).
-
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- CMakeLists.txt                           | 10 +++++++++-
  CMakeScripts/DefineDependsandFlags.cmake | 17 +++++++++++++++++
- 2 files changed, 26 insertions(+), 1 deletion(-)
+ 1 file changed, 17 insertions(+)
 
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index dfda352f65f58c14c633e10b1c2853bf494c6a21..cce3b491a4c2ab288071fd0ba8bf26c2420dfd77 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -92,7 +92,15 @@ option(WITH_SVG2 "Compile with support for new SVG2 features" ON)
- option(WITH_LPETOOL "Compile with LPE Tool" OFF)
- option(LPE_ENABLE_TEST_EFFECTS "Compile with test experimental LPEs enabled" OFF)
- option(WITH_PROFILING "Turn on profiling" OFF) # Set to true if compiler/linker should enable profiling
--option(BUILD_SHARED_LIBS "Compile libraries as shared and not static" ON)
-+# inkscape_base has no export annotations. MinGW exports all of its symbols,
-+# but a DLL built with MSVC can export at most 65535 symbols, and
-+# inkscape_base has more than twice as many.
-+if(MSVC)
-+    set(_build_shared_default OFF)
-+else()
-+    set(_build_shared_default ON)
-+endif()
-+option(BUILD_SHARED_LIBS "Compile libraries as shared and not static" ${_build_shared_default})
- 
- option(WITH_POPPLER "Compile with support of libpoppler" ON)
- option(WITH_CAPYPDF "Compile with support of libcapypdf" ON)
 diff --git a/CMakeScripts/DefineDependsandFlags.cmake b/CMakeScripts/DefineDependsandFlags.cmake
 index f07788f0e1d1c2fc5014b435a67ea2d58a1ecfce..7c1da671e908f2b9a833e7f65ba2a1bee7f24d26 100644
 --- a/CMakeScripts/DefineDependsandFlags.cmake
