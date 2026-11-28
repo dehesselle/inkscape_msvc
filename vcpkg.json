@@ -10,11 +10,29 @@
     },
     "brotli",
     "bzip2",
+    {
+      "name": "cairo",
+      "features": [
+        "fontconfig",
+        "freetype",
+        "gobject"
+      ]
+    },
+    "cairomm",
     "expat",
+    "fontconfig",
     "freetype",
+    "fribidi",
     "gettext-libintl",
     "glib",
     "glibmm",
+    {
+      "name": "harfbuzz",
+      "features": [
+        "cairo",
+        "freetype"
+      ]
+    },
     "icu",
     "libffi",
     "libiconv",
@@ -23,7 +41,10 @@
     "libsigcpp",
     "libxml2",
     "libxslt",
+    "pango",
+    "pangomm",
     "pcre2",
+    "pixman",
     "tiff",
     "zlib"
   ]

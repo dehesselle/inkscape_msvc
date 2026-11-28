@@ -66,6 +66,12 @@ $BuildToolsComponents   = @(
     'Microsoft.VisualStudio.Component.VC.CMake.Project',
     'Microsoft.VisualStudio.Component.Windows11SDK.26100'
 )
+# Debugging Tools for Windows (cdb.exe) from the Windows SDK installer, for
+# stack traces of crashes over SSH. Source: https://learn.microsoft.com/windows/apps/windows-sdk/downloads
+$DebuggersVersion       = '10.0.26100.9457'
+$DebuggersUrl           = 'https://go.microsoft.com/fwlink/?linkid=2382321'
+$DebuggersSha256        = 'B0BDBAD38AE74C40CCAE8CDBCF229807627FBA2BC3100BE28301C4BA884F755E'
+$CdbExe                 = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
 $CommunityUrl           = 'https://aka.ms/vs/17/release/vs_community.exe'
 $CommunityComponents    = @(
     'Microsoft.VisualStudio.Workload.NativeDesktop',
@@ -88,9 +94,10 @@ function Invoke-Native {
     if ($LASTEXITCODE -ne 0) { throw "'$FilePath $($ArgumentList -join ' ')' failed with exit code $LASTEXITCODE" }
 }
 
-function Get-Download([string]$Url, [string]$Sha256) {
+function Get-Download([string]$Url, [string]$Sha256, [string]$FileName) {
     New-Item -ItemType Directory -Force $DownloadDir | Out-Null
-    $file = Join-Path $DownloadDir ([IO.Path]::GetFileName(([Uri]$Url).AbsolutePath))
+    if (-not $FileName) { $FileName = [IO.Path]::GetFileName(([Uri]$Url).AbsolutePath) }
+    $file = Join-Path $DownloadDir $FileName
     if ($Sha256 -and (Test-Path $file) -and (Get-FileHash -Algorithm SHA256 $file).Hash -ne $Sha256) {
         Remove-Item $file   # e.g. a file of the same name from another version
     }
@@ -242,6 +249,15 @@ function Install-VsProduct([string]$Product, [string]$VersionRange, [string]$Url
 
 Write-Step "Visual Studio Build Tools $BuildToolsVersion (pinned compiler for vcpkg and builds)"
 $buildToolsPath = Install-VsProduct 'BuildTools' $BuildToolsVersionRange $BuildToolsUrl $BuildToolsSha256 $BuildToolsComponents
+
+Write-Step "Debugging Tools for Windows $DebuggersVersion (cdb)"
+$cdbHave = if (Test-Path $CdbExe) { (Get-Item $CdbExe).VersionInfo.ProductVersion } else { '' }
+if ($cdbHave -ne $DebuggersVersion) {
+    $installer = Get-Download $DebuggersUrl $DebuggersSha256 'winsdksetup.exe'
+    [void](Start-Installer $installer @('/features', 'OptionId.WindowsDesktopDebuggers', '/quiet', '/norestart'))
+    if (-not (Test-Path $CdbExe)) { throw "Windows SDK debuggers installed, but $CdbExe is missing." }
+    Add-Change "installed Debugging Tools for Windows $DebuggersVersion"
+} else { Write-Ok "cdb $cdbHave" }
 
 if (-not $NoIde) {
     Write-Step 'Visual Studio 2022 Community (IDE)'

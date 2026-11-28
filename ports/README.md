@@ -9,3 +9,4 @@ Every port that is a patched copy of an upstream port says in its `vcpkg.json` `
 | Port | Kind | Why |
 | --- | --- | --- |
 | `glib` | patched copy of upstream | Also installs the debug gspawn helpers to `debug/tools/glib`. GLib and the helper exchange C runtime file descriptors, so a debug GLib needs a helper built against the debug runtime; upstream deletes the debug helpers. |
+| `cairomm` | patched copy of upstream | Fixes the `Cflags` of the installed `cairomm*.pc` files. Upstream moves the headers to `include/cairomm` but the `.pc` files still list `include/cairomm-1.16` and `lib/cairomm-1.16/include`, which CMake's `pkg_check_modules(IMPORTED_TARGET)` rejects. |

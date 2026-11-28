@@ -27,6 +27,17 @@ pkg_check_modules(GLIBMM REQUIRED IMPORTED_TARGET
 add_executable(smoke_glibmm glibmm.cpp)
 target_link_libraries(smoke_glibmm PRIVATE PkgConfig::GLIBMM)
 
+# M3: text and 2D graphics, with the modules and minimum versions Inkscape asks for
+pkg_check_modules(TEXT REQUIRED IMPORTED_TARGET
+    pixman-1 fontconfig fribidi freetype2 harfbuzz>=8.0.0 harfbuzz-cairo
+    cairo>=1.18.6 pangocairo>=1.44 pangoft2)
+add_executable(smoke_text text.c)
+target_link_libraries(smoke_text PRIVATE PkgConfig::TEXT)
+
+pkg_check_modules(TEXTMM REQUIRED IMPORTED_TARGET cairomm-1.16 pangomm-2.48)
+add_executable(smoke_textmm textmm.cpp)
+target_link_libraries(smoke_textmm PRIVATE PkgConfig::TEXTMM)
+
 # GLib starts child processes through gspawn-win64-helper*.exe, which it looks
 # for in the folder of the GLib DLL. vcpkg installs the helpers to tools/glib,
 # and its applocal step copies the DLLs next to the executable, so copy the

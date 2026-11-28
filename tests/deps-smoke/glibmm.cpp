@@ -14,6 +14,7 @@ static int failures = 0;
 
 int main()
 {
+    std::cout << std::unitbuf;   // keep output if the process ends abnormally
     Gio::init();
 
     std::cout << "glib " << glib_major_version << "." << glib_minor_version << "." << glib_micro_version

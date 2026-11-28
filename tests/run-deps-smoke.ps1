@@ -48,6 +48,14 @@ foreach ($t in $expectedDebugTools) {
     else { Write-Host "MISSING DEBUG TOOL: $t"; $failed += "debug tool $t" }
 }
 
+# fontconfig looks for its configuration relative to its DLL (..\etc\fonts),
+# which a build tree with app-local DLLs does not have. Without it, fontconfig
+# still lists fonts but has no aliases ("sans-serif" resolves to an arbitrary
+# font). Build trees therefore set FONTCONFIG_PATH to vcpkg's etc\fonts.
+# FONTCONFIG_FILE is not enough: fonts.conf includes conf.d by a relative
+# path, which fontconfig resolves against FONTCONFIG_PATH, not the file.
+$env:FONTCONFIG_PATH = Join-Path $InstallRoot "$Triplet\etc\fonts"
+
 $pkgconf = Join-Path $tools 'pkgconf\pkgconf.exe'
 $releaseBin = Join-Path $InstallRoot "$Triplet\bin"
 $debugBin = Join-Path $InstallRoot "$Triplet\debug\bin"
@@ -63,8 +71,14 @@ foreach ($cfg in $Configurations) {
 
     foreach ($exe in Get-ChildItem $build -Filter 'smoke_*.exe') {
         Write-Host "--> $cfg $($exe.Name)"
-        & $exe.FullName
-        if ($LASTEXITCODE -ne 0) { $failed += "$cfg $($exe.Name)"; continue }
+        # Run through cmd with redirection to a file: piped through PowerShell
+        # (e.g. over SSH), the debug runtime's buffered stdout can get lost.
+        # Programs that write files put them in $build.
+        $out = Join-Path $build "$($exe.BaseName).log"
+        & cmd.exe /c "`"$($exe.FullName)`" `"$build`" > `"$out`" 2>&1"
+        $code = $LASTEXITCODE
+        Get-Content $out | ForEach-Object { Write-Host $_ }
+        if ($code -ne 0) { $failed += "$cfg $($exe.Name)"; continue }
 
         # A DLL that exists only in the other variant's bin folder means the
         # wrong variant was linked. DLLs with the same name in both folders

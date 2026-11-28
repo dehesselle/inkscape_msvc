@@ -15,6 +15,7 @@ It installs:
 - **Visual Studio 2022 Build Tools 17.14.45** (MSVC 14.44) from Microsoft's fixed-version bootstrapper. This is the compiler for vcpkg and all our builds. It is pinned because vcpkg's binary cache keys include a hash of the compiler binary, and devlibs must always come from the same toolset.
 - **Visual Studio 2022 Community** as the IDE, following its release channel (Microsoft offers no fixed-version Community bootstrapper). `-NoIde` skips it.
 - Git, Python and 7-Zip at pinned versions.
+- Debugging Tools for Windows (`cdb.exe` in `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64`) from the Windows SDK installer, to get stack traces of crashes over SSH, e.g. `cdb -g -G -c "g; kn 30; q" program.exe`.
 - vcpkg in `C:\vcpkg`, checked out at the baseline from [vcpkg-configuration.json](../vcpkg-configuration.json).
 
 It sets these machine environment variables:
@@ -47,7 +48,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-deps.ps1 [-Fea
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-deps-smoke.ps1
 ```
 
-[tests/run-deps-smoke.ps1](../tests/run-deps-smoke.ps1) builds [tests/deps-smoke](../tests/deps-smoke) with the vcpkg toolchain in Debug and Release, finds the libraries the way Inkscape does (pkg-config modules, FindIconv, FindIntl), runs the program, which calls into every library, and checks that each configuration loads the DLLs of the matching variant.
+[tests/run-deps-smoke.ps1](../tests/run-deps-smoke.ps1) builds [tests/deps-smoke](../tests/deps-smoke) with the vcpkg toolchain in Debug and Release, finds the libraries the way Inkscape does (pkg-config modules, FindIconv, FindIntl), runs the programs, which call into every library, and checks that each configuration loads the DLLs of the matching variant. Each program's output goes to `<name>.log` in its build folder, and the rendered PNGs of `smoke_text` and `smoke_textmm` land there too.
 
 ## Remote devboxes
 
