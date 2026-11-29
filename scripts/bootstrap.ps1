@@ -5,7 +5,7 @@
 .DESCRIPTION
     Installs Visual Studio 2022 Build Tools at a pinned version (the compiler
     used by vcpkg and our builds), Visual Studio 2022 Community as IDE (unless
-    -NoIde), Git, Python and 7-Zip, clones vcpkg at the baseline from vcpkg-configuration.json, and sets up the
+    -NoIde), Git, Python, 7-Zip and ImageMagick (for Inkscape's tests), clones vcpkg at the baseline from vcpkg-configuration.json, and sets up the
     vcpkg binary cache and download folders. Optionally configures autologon so
     GUI programs can run in an interactive desktop session.
 
@@ -50,6 +50,13 @@ $PythonDir        = 'C:\Program Files\Python314'
 $SevenZipVersion  = '26.06'
 $SevenZipUrl      = 'https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe'
 $SevenZipDir      = 'C:\Program Files\7-Zip'
+# ImageMagick for the CLI and rendering tests of Inkscape (compare, identify,
+# convert). Not on PATH: Windows has a convert.exe of its own;
+# tests\run-inkscape-ctest.ps1 adds it for the tests.
+$ImageMagickVersion = '7.1.2-36'
+$ImageMagickUrl     = 'https://github.com/ImageMagick/ImageMagick/releases/download/7.1.2-36/ImageMagick-7.1.2-36-portable-Q16-x64.7z'
+$ImageMagickSha256  = '1D8F948F7ED789A74F69BF3DEDC60C3935BBEF69F283406CEE01D35868C6D971'
+$ImageMagickDir     = 'C:\Program Files\ImageMagick'
 # The compiler is pinned through a fixed-version Build Tools bootstrapper:
 # vcpkg's binary cache keys include a hash of the compiler, and the devlibs
 # must always be built with the same toolset. Microsoft publishes fixed-version
@@ -228,6 +235,19 @@ if ($sevenZipHave -notlike "$SevenZipVersion*") {
     Add-Change "installed 7-Zip $SevenZipVersion"
 } else { Write-Ok "7-Zip $sevenZipHave" }
 Add-MachinePath $SevenZipDir
+
+Write-Step "ImageMagick $ImageMagickVersion (test tool)"
+$magickExe = Join-Path $ImageMagickDir 'magick.exe'
+$magickHave = if (Test-Path $magickExe) { (& $magickExe -version | Select-Object -First 1) } else { '' }
+if ($magickHave -notmatch [regex]::Escape("ImageMagick $ImageMagickVersion ")) {
+    $archive = Get-Download $ImageMagickUrl $ImageMagickSha256
+    if (Test-Path $ImageMagickDir) { Remove-Item -Recurse -Force $ImageMagickDir }
+    Invoke-Native (Join-Path $SevenZipDir '7z.exe') @('x', '-y', "-o$ImageMagickDir", $archive) | Out-Null
+    # The portable build has no convert.exe. Like the other legacy tools it is
+    # magick.exe under another name (the installer's "legacy utilities").
+    Copy-Item $magickExe (Join-Path $ImageMagickDir 'convert.exe')
+    Add-Change "installed ImageMagick $ImageMagickVersion to $ImageMagickDir"
+} else { Write-Ok $magickHave }
 
 function Install-VsProduct([string]$Product, [string]$VersionRange, [string]$Url, [string]$Sha256, [string[]]$Components) {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'

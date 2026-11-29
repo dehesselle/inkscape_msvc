@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Text through fontconfig, pango and harfbuzz: generic families, styles,
+     non-Latin scripts, right-to-left text and text on a path. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="500" height="320" viewBox="0 0 500 320">
+  <rect width="500" height="320" fill="#ffffff"/>
+  <text x="20" y="45" font-family="sans-serif" font-size="32">Sans-serif 32px</text>
+  <text x="20" y="90" font-family="serif" font-size="28" font-style="italic">Serif italic 28px</text>
+  <text x="20" y="130" font-family="monospace" font-size="22" font-weight="bold">Monospace bold 22px</text>
+  <text x="20" y="175" font-family="sans-serif" font-size="24">
+    <tspan fill="#c00000">Gr&#252;&#223;e</tspan> <tspan fill="#0060c0">&#922;&#945;&#955;&#951;&#956;&#941;&#961;&#945;</tspan>
+    <tspan fill="#008000">&#1055;&#1088;&#1080;&#1074;&#1077;&#1090;</tspan></text>
+  <text x="480" y="215" font-family="sans-serif" font-size="24" text-anchor="start" direction="rtl">&#1513;&#1500;&#1493;&#1501; &#1506;&#1493;&#1500;&#1501;</text>
+  <path id="curve" d="M30,290 Q250,200 470,290" fill="none" stroke="#c0c0c0"/>
+  <text font-family="sans-serif" font-size="20"><textPath xlink:href="#curve">Text on a path follows the curve</textPath></text>
+</svg>

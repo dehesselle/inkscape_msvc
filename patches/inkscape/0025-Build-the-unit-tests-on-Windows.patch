@@ -1,0 +1,156 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sun, 29 Nov 2026 11:58:31 +0100
+Subject: [PATCH 25/29] Build the unit tests on Windows
+
+- The unit-test libraries are DLLs. Export their definitions with MSVC
+  (inkscape_msvc_export_definitions) so that the linker writes import
+  libraries for the tests.
+- A DLL can't leave symbols undefined: the libnrtype unit library gets
+  a mock of Resource::get_filenames_from_path, which only the Windows
+  code of FontFactory calls.
+- css-syntactic-decomposition-test mocks Glib::ustring members that
+  the code under test imports from glibmm on Windows; use glibmm's
+  there.
+- Don't pass -fno-omit-frame-pointer to MSVC.
+- Include <array> where it's used, and fix the PathType::UNC test in
+  the Windows part of split-path-test.
+- The cleanup of the test profile directory before and after ctest ran
+  "rm -rf"; use "cmake -E rm -rf".
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ CMakeScripts/UnitTest.cmake                      |  4 +++-
+ src/libnrtype/CMakeUnit.txt                      |  4 ++++
+ src/ui/widget/canvas/util.h                      |  1 +
+ testfiles/CTestCustom.cmake.in                   |  4 ++--
+ testfiles/src/colors/spaces-luv-test.cpp         |  2 ++
+ .../src/css-syntactic-decomposition-test.cpp     |  4 ++++
+ testfiles/src/mocks/resource-get-filenames.cpp   | 16 ++++++++++++++++
+ testfiles/src/split-path-test.cpp                |  2 +-
+ 8 files changed, 33 insertions(+), 4 deletions(-)
+ create mode 100644 testfiles/src/mocks/resource-get-filenames.cpp
+
+diff --git a/CMakeScripts/UnitTest.cmake b/CMakeScripts/UnitTest.cmake
+index d2f510aa7c37c259af15385908eedda5e2c50de9..db21c74dc56f6b074ad04bcf1a7a5b167ac4525a 100644
+--- a/CMakeScripts/UnitTest.cmake
++++ b/CMakeScripts/UnitTest.cmake
+@@ -5,7 +5,9 @@ add_custom_target(unit_tests)
+ 
+ function(make_target_unit_testable target_name)
+     target_compile_definitions(${target_name} PRIVATE "-D_GLIBCXX_ASSERTIONS" "-DINKSCAPE_UNIT_TEST")
+-    target_compile_options(${target_name} PRIVATE "-fno-omit-frame-pointer" "-UNDEBUG")
++    target_compile_options(${target_name} PRIVATE "$<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-fno-omit-frame-pointer>" "-UNDEBUG")
++    # Unit-test libraries are DLLs on Windows; see MSVCExportDefinitions.cmake.
++    inkscape_msvc_export_definitions(${target_name})
+     if(TESTS_WITH_ASAN)
+         target_compile_options(${target_name} PRIVATE "-fsanitize=address")
+         target_link_options(${target_name} PRIVATE "-fsanitize=address")
+diff --git a/src/libnrtype/CMakeUnit.txt b/src/libnrtype/CMakeUnit.txt
+index 68407e4b155c7ea36bde5269e547959245216e7e..3a0a13cdd77561d865e3739134de2d13f9705df9 100644
+--- a/src/libnrtype/CMakeUnit.txt
++++ b/src/libnrtype/CMakeUnit.txt
+@@ -26,6 +26,10 @@ function(get_libnrtype_unit_lib)
+                                  "util/statics.cpp"
+                  )
+     list(TRANSFORM libnrtype_unit_SRC PREPEND "${CMAKE_SOURCE_DIR}/src/")
++    if(WIN32)
++        # A DLL can't leave the resource lookup of AddFontFilesWin32 undefined.
++        list(APPEND libnrtype_unit_SRC "${CMAKE_SOURCE_DIR}/testfiles/src/mocks/resource-get-filenames.cpp")
++    endif()
+     add_library(libnrtype_unit_lib SHARED "${libnrtype_unit_SRC}")
+     pkg_check_modules(NRTYPE_UNIT_DEPS REQUIRED IMPORTED_TARGET zlib fontconfig freetype2 pangoft2 cairomm-1.16 pangomm-2.48)
+     target_link_libraries(libnrtype_unit_lib 2Geom::2geom GLibmm::GLibmm PkgConfig::NRTYPE_UNIT_DEPS)
+diff --git a/src/ui/widget/canvas/util.h b/src/ui/widget/canvas/util.h
+index 5a994c2979266a8aade1e99a7eb398f8adda266e..d7128559594e7c3e8c547744fdecb6efdb7e4f28 100644
+--- a/src/ui/widget/canvas/util.h
++++ b/src/ui/widget/canvas/util.h
+@@ -2,6 +2,7 @@
+ #ifndef INKSCAPE_UI_WIDGET_CANVAS_UTIL_H
+ #define INKSCAPE_UI_WIDGET_CANVAS_UTIL_H
+ 
++#include <array>
+ #include <cairomm/context.h>
+ #include <cairomm/refptr.h>
+ #include <cairomm/region.h>
+diff --git a/testfiles/CTestCustom.cmake.in b/testfiles/CTestCustom.cmake.in
+index 9c1c834a90e45402dbf30b269f0154150ca8e2a0..747cbdbdac311aae52e633fa4f417bcd264beafd 100644
+--- a/testfiles/CTestCustom.cmake.in
++++ b/testfiles/CTestCustom.cmake.in
+@@ -1,5 +1,5 @@
+ # SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ # Cleanup test-specific profile directories whenever running tests (before and after, just to be safe)
+-set(CTEST_CUSTOM_PRE_TEST  "rm -rf ${INKSCAPE_TEST_PROFILE_DIR}")
+-set(CTEST_CUSTOM_POST_TEST "rm -rf ${INKSCAPE_TEST_PROFILE_DIR}")
++set(CTEST_CUSTOM_PRE_TEST  "\"${CMAKE_COMMAND}\" -E rm -rf \"${INKSCAPE_TEST_PROFILE_DIR}\"")
++set(CTEST_CUSTOM_POST_TEST "\"${CMAKE_COMMAND}\" -E rm -rf \"${INKSCAPE_TEST_PROFILE_DIR}\"")
+diff --git a/testfiles/src/colors/spaces-luv-test.cpp b/testfiles/src/colors/spaces-luv-test.cpp
+index 6f6299a7cf116a5fd72465ecde579e0779c4eb93..2e469c9536ea3869f027e0fb9f02a4262e2baacb 100644
+--- a/testfiles/src/colors/spaces-luv-test.cpp
++++ b/testfiles/src/colors/spaces-luv-test.cpp
+@@ -7,6 +7,8 @@
+  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
+  */
+ 
++#include <array>
++
+ #include "colors/spaces/luv.h"
+ #include "spaces-testbase.h"
+ 
+diff --git a/testfiles/src/css-syntactic-decomposition-test.cpp b/testfiles/src/css-syntactic-decomposition-test.cpp
+index 023c47e8e729eb3c90397ff675726d36047880aa..49dcad2c3fc6cc4dfc6d8e3337acbbd7c3716a5b 100644
+--- a/testfiles/src/css-syntactic-decomposition-test.cpp
++++ b/testfiles/src/css-syntactic-decomposition-test.cpp
+@@ -19,12 +19,16 @@
+ #include "css/syntactic-decomposition.h"
+ 
+ /// Mock Glib::ustring
++// Not on Windows: the code under test calls these through glibmm's dllimport
++// declarations, which pull the same symbols from glibmm's import library.
++#ifndef _WIN32
+ namespace Glib {
+ ustring::ustring(char const *c_string)
+     : string_{c_string}
+ {}
+ ustring::~ustring() noexcept = default;
+ } // namespace Glib
++#endif
+ 
+ struct MockStatics
+ {
+diff --git a/testfiles/src/mocks/resource-get-filenames.cpp b/testfiles/src/mocks/resource-get-filenames.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..dce4087b544531210d9a702dd5fe3d06827283ab
+--- /dev/null
++++ b/testfiles/src/mocks/resource-get-filenames.cpp
+@@ -0,0 +1,16 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++// Mock for the libnrtype unit tests on Windows, where FontFactory adds the
++// font files of Inkscape's font folders (FontFactory::AddFontFilesWin32).
++// The unit tests don't use them, and io/resource.cpp depends on far more
++// than the unit library has.
++
++#include "io/resource.h"
++
++namespace Inkscape::IO::Resource {
++
++void get_filenames_from_path(std::vector<std::string> & /*files*/, std::string const & /*path*/,
++                             std::vector<char const *> const & /*extensions*/,
++                             std::vector<char const *> const & /*exclusions*/)
++{}
++
++} // namespace Inkscape::IO::Resource
+diff --git a/testfiles/src/split-path-test.cpp b/testfiles/src/split-path-test.cpp
+index 9f05c9cae9668ec6045d9d6ae52b61c646a2ff5c..cc7046de436d82c99010fb6e1b6be5272cffa71b 100644
+--- a/testfiles/src/split-path-test.cpp
++++ b/testfiles/src/split-path-test.cpp
+@@ -61,7 +61,7 @@ TEST(SplitPathTest, SplitPath)
+     {
+         auto path = "\\\\192.168.0.100\\Files\\..\\hello.txt";
+         auto parts = Inkscape::IO::split_path(path);
+-        EXPECT_EQ(parts.type, Inkscape::IO::UNC);
++        EXPECT_EQ(parts.type, Inkscape::IO::PathType::UNC);
+         EXPECT_EQ(parts.data, (std::vector<std::string_view>{"192.168.0.100", "Files", "hello.txt"}));
+         EXPECT_EQ(parts.join(), "\\\\192.168.0.100\\Files\\hello.txt");
+     }

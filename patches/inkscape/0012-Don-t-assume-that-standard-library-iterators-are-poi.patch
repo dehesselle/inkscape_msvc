@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sat, 28 Nov 2026 22:05:47 +0100
-Subject: [PATCH 12/21] Don't assume that standard library iterators are
+Subject: [PATCH 12/29] Don't assume that standard library iterators are
  pointers
 
 libstdc++ implements the iterators of std::string_view and std::array
@@ -9,12 +9,17 @@ as plain pointers, the MSVC standard library as classes. Get pointers
 with data() and build string_views from iterator pairs instead of
 converting iterators to pointers.
 
+Layout::Calculator dereferenced a string iterator to get a pointer also
+for empty text, where the iterator can be end(); the debug iterators of
+MSVC's standard library abort there.
+
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- src/io/split-path.cpp               | 16 ++++++++--------
- src/ui/widget/canvas/glgraphics.cpp | 14 +++++++-------
- src/util/parse-int-range.cpp        |  5 +++--
- 3 files changed, 18 insertions(+), 17 deletions(-)
+ src/io/split-path.cpp                | 16 ++++++++--------
+ src/libnrtype/Layout-TNG-Compute.cpp |  4 +++-
+ src/ui/widget/canvas/glgraphics.cpp  | 14 +++++++-------
+ src/util/parse-int-range.cpp         |  5 +++--
+ 4 files changed, 21 insertions(+), 18 deletions(-)
 
 diff --git a/src/io/split-path.cpp b/src/io/split-path.cpp
 index 0629fcd6360a891a54bbadd4d5b2f0a83e5b1729..a37222d03a71dcf6023aca814a0fab4ef9306dcf 100644
@@ -77,6 +82,21 @@ index 0629fcd6360a891a54bbadd4d5b2f0a83e5b1729..a37222d03a71dcf6023aca814a0fab4e
          }
      }
  }
+diff --git a/src/libnrtype/Layout-TNG-Compute.cpp b/src/libnrtype/Layout-TNG-Compute.cpp
+index 3fc9fa70bad38d8e88b0da2725d73c5d79c3b786..acc8a88bcfea5fad47e8fc530a460bccf80b5574 100644
+--- a/src/libnrtype/Layout-TNG-Compute.cpp
++++ b/src/libnrtype/Layout-TNG-Compute.cpp
+@@ -1096,7 +1096,9 @@ void  Layout::Calculator::_buildPangoItemizationForPara(ParagraphInfo *para) con
+ 
+             unsigned const start_index = para->text.bytes();
+ 
+-            para->text.append(&*text_source->text_begin.base(), text_source->text_length);     // build the combined text
++            if (text_source->text_length > 0) { // empty text: text_begin can be end(), which must not be dereferenced
++                para->text.append(&*text_source->text_begin.base(), text_source->text_length);     // build the combined text
++            }
+ 
+             unsigned const end_index = para->text.bytes();
+ 
 diff --git a/src/ui/widget/canvas/glgraphics.cpp b/src/ui/widget/canvas/glgraphics.cpp
 index 6bfb52aaa386dec01c5e242c4cf3f9e6f1129857..594454117a64e046346ce5df6a4439217b3f539f 100644
 --- a/src/ui/widget/canvas/glgraphics.cpp

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sat, 28 Nov 2026 23:51:33 +0100
-Subject: [PATCH 21/21] Import the variables of the shared libraries that the
+Subject: [PATCH 21/29] Import the variables of the shared libraries that the
  tests use
 
 With MSVC, the executables and tests can only use a variable of a DLL
@@ -11,14 +11,49 @@ INKSCAPE_BASE_DATA: Preferences::_instance (read by the inline
 Preferences::get()), Inkscape::GC::Core::_ops and Extension::db. The
 tests' shared library gets the same for DocPerCaseTest::_doc.
 
+Inkscape::Util::Statics::instance is marked too; the libnrtype unit
+tests use it through the unit-test library. Every DLL that
+inkscape_msvc_export_definitions() handles passes INKSCAPE_BASE_DLL to
+its consumers only, so INKSCAPE_BASE_DATA imports in the code that
+uses a DLL and is empty in the DLL itself.
+
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- src/extension/db.h            |  3 ++-
- src/inkgc/gc-core.h           |  4 +++-
- src/preferences.h             |  3 ++-
- testfiles/doc-per-case-test.h | 10 +++++++++-
- 4 files changed, 16 insertions(+), 4 deletions(-)
+ CMakeScripts/MSVCExportDefinitions.cmake |  2 ++
+ src/CMakeLists.txt                       |  3 ---
+ src/extension/db.h                       |  3 ++-
+ src/inkgc/gc-core.h                      |  4 +++-
+ src/inkscape-base-data.h                 | 12 +++++++-----
+ src/preferences.h                        |  3 ++-
+ src/util/statics.h                       |  3 ++-
+ testfiles/doc-per-case-test.h            | 10 +++++++++-
+ 8 files changed, 27 insertions(+), 13 deletions(-)
 
+diff --git a/CMakeScripts/MSVCExportDefinitions.cmake b/CMakeScripts/MSVCExportDefinitions.cmake
+index abacddd3f637ed2132854eec6bb7bfd95571222f..d05ee93d2d709a947e1d926a330102eb8b79bc0b 100644
+--- a/CMakeScripts/MSVCExportDefinitions.cmake
++++ b/CMakeScripts/MSVCExportDefinitions.cmake
+@@ -25,4 +25,6 @@ function(inkscape_msvc_export_definitions target)
+         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/msvc-export-def.py" "${objects}" "${def}"
+         VERBATIM)
+     target_link_options(${target} PRIVATE "/DEF:${def}")
++    # Code outside the DLL imports its variables (inkscape-base-data.h).
++    target_compile_definitions(${target} INTERFACE INKSCAPE_BASE_DLL)
+ endfunction()
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 916bb8b9af11dbf6d6e1af56f373943ee3d666fc..a8281716740c55ea0f4c63cc9d3b504deaab5b7c 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -369,9 +369,6 @@ target_link_libraries(inkscape_base
+ # outside of it imports its variables through INKSCAPE_BASE_DATA
+ # (inkscape-base-data.h).
+ inkscape_msvc_export_definitions(inkscape_base)
+-if(MSVC AND BUILD_SHARED_LIBS)
+-    target_compile_definitions(inkscape_base INTERFACE INKSCAPE_BASE_DLL)
+-endif()
+ 
+ # Link inkscape and inkview against inkscape_base
+ target_link_libraries(inkscape inkscape_base)
 diff --git a/src/extension/db.h b/src/extension/db.h
 index 834d156f15c02314e6ce697ab1b680dfe4f7eae3..4e64f615d289f7600ef4623d5f0aa4adefd1dcd8 100644
 --- a/src/extension/db.h
@@ -62,6 +97,36 @@ index cbd4b7ef4c40d803285bcb318407e046a572cfa5..0da274931477a34e3cf64da6cb9ef5e3
  };
  
  inline void init() {
+diff --git a/src/inkscape-base-data.h b/src/inkscape-base-data.h
+index 2ec0a799adc55cc45af913ebb1ecd16dd6331864..425b0f5227830d73cfb874fef87266a506d8ef89 100644
+--- a/src/inkscape-base-data.h
++++ b/src/inkscape-base-data.h
+@@ -1,18 +1,20 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ /** @file
+- * INKSCAPE_BASE_DATA marks the variables of inkscape_base that code outside of
+- * it (the executables, the tests) uses, for example through inline functions.
++ * INKSCAPE_BASE_DATA marks the variables of inkscape_base (and of the unit-test
++ * libraries built from its sources) that code outside of the DLL (the
++ * executables, the tests) uses, for example through inline functions.
+  *
+  * With MSVC, code outside a DLL can only use a variable of the DLL through a
+  * declaration with __declspec(dllimport); MinGW imports them automatically.
+- * inkscape_base itself defines the variables and exports them
+- * (CMakeScripts/msvc-export-def.py).
++ * The DLL itself defines the variables and exports them
++ * (CMakeScripts/msvc-export-def.py); only its consumers get INKSCAPE_BASE_DLL
++ * (CMakeScripts/MSVCExportDefinitions.cmake).
+  */
+ 
+ #ifndef INKSCAPE_BASE_DATA_H
+ #define INKSCAPE_BASE_DATA_H
+ 
+-#if defined(_MSC_VER) && defined(INKSCAPE_BASE_DLL) && !defined(inkscape_base_EXPORTS)
++#if defined(_MSC_VER) && defined(INKSCAPE_BASE_DLL)
+ #define INKSCAPE_BASE_DATA __declspec(dllimport)
+ #else
+ #define INKSCAPE_BASE_DATA
 diff --git a/src/preferences.h b/src/preferences.h
 index 90cc90502cb118bc8c64af20257910e9b6bded00..024db886e460a8118490205cd5d7a689debf2592 100644
 --- a/src/preferences.h
@@ -83,6 +148,27 @@ index 90cc90502cb118bc8c64af20257910e9b6bded00..024db886e460a8118490205cd5d7a689
  
  friend class PrefNodeObserver;
  friend class Entry;
+diff --git a/src/util/statics.h b/src/util/statics.h
+index 225f0f45d0781314c42dcdd85effcb8496f5c7f1..4503fab35eb109f531323cb49d50b8fe185c8bf1 100644
+--- a/src/util/statics.h
++++ b/src/util/statics.h
+@@ -8,6 +8,7 @@
+ #include <atomic>
+ #include <cassert>
+ #include <mutex>
++#include "inkscape-base-data.h"
+ #include "unsafe-optional.h"
+ 
+ /**
+@@ -98,7 +99,7 @@ public:
+ 
+ private:
+     /// Pointer to the global instance which lives on the stack of main().
+-    static Statics *instance;
++    static INKSCAPE_BASE_DATA Statics *instance;
+ 
+     std::mutex lock;
+     detail::FuncListItem *head = nullptr;
 diff --git a/testfiles/doc-per-case-test.h b/testfiles/doc-per-case-test.h
 index 24a8b88b759fa8769d56b7b5e2669d59aaa47fa4..9f849c8fe6897096d92396fd238221a73aec2a92 100644
 --- a/testfiles/doc-per-case-test.h

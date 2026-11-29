@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sun, 29 Nov 2026 12:44:47 +0100
+Subject: [PATCH 28/29] Don't use an iterator to an element that pop_back()
+ removed
+
+SPItem::invoke_hide() and DrawingPattern remove a vector element inside
+an iterator loop by moving the last element into its place and popping
+the back. When the element is the last one, pop_back() invalidates the
+loop iterator, which is then compared with end(). The debug iterators
+of MSVC's standard library abort there, so every PNG export of a Debug
+build crashed. Stop the loop after removing the last element.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/display/drawing-pattern.cpp | 7 ++++++-
+ src/object/sp-item.cpp          | 5 +++++
+ 2 files changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/src/display/drawing-pattern.cpp b/src/display/drawing-pattern.cpp
+index ce4e007678d17b94ff169999967772b9c60033d6..70c38cda5fe17f1a572b68cbc90cea949341acf0 100644
+--- a/src/display/drawing-pattern.cpp
++++ b/src/display/drawing-pattern.cpp
+@@ -173,9 +173,14 @@ cairo_pattern_t *DrawingPattern::renderPattern(RenderContext &rc, Geom::IntRect
+                 if (wrapped_touches(expanded, it->rect)) {
+                     expanded.unionWith(it->rect + round_down(expanded.max() - it->rect.min(), _pattern_resolution));
+                     merged.emplace_back(std::move(*it));
++                    modified = true;
++                    // Removing the last element invalidates it.
++                    if (std::next(it) == surfaces.end()) {
++                        surfaces.pop_back();
++                        break;
++                    }
+                     *it = std::move(surfaces.back());
+                     surfaces.pop_back();
+-                    modified = true;
+                 } else {
+                     ++it;
+                 }
+diff --git a/src/object/sp-item.cpp b/src/object/sp-item.cpp
+index c48cf2f58a712b737fd480b24a04bfd32eba51b8..060be353179e9d4727932e0b1f61b17db776e689 100644
+--- a/src/object/sp-item.cpp
++++ b/src/object/sp-item.cpp
+@@ -1348,6 +1348,11 @@ void SPItem::invoke_hide(unsigned key)
+ 
+             v.drawingitem.reset();
+ 
++            // Removing the last element invalidates it.
++            if (std::next(it) == views.end()) {
++                views.pop_back();
++                break;
++            }
+             *it = std::move(views.back());
+             views.pop_back();
+         } else {

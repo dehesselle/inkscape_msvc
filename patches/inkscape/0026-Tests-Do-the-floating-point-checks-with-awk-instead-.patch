@@ -1,0 +1,80 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sun, 29 Nov 2026 12:10:25 +0100
+Subject: [PATCH 26/29] Tests: Do the floating-point checks with awk instead of
+ bc
+
+The bitmap comparisons of the CLI and rendering tests evaluated two
+simple expressions with bc, which Git for Windows (the usual source of
+bash and the POSIX tools on Windows) doesn't have. awk is part of every
+POSIX environment and parses scientific notation itself.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ testfiles/cli_tests/check_output.sh |  2 +-
+ testfiles/rendering_tests/test.sh   |  2 +-
+ testfiles/utils/functions.sh        | 10 ++++------
+ 3 files changed, 6 insertions(+), 8 deletions(-)
+
+diff --git a/testfiles/cli_tests/check_output.sh b/testfiles/cli_tests/check_output.sh
+index b602cc546fbe8c7b7a48478d8a80fc36e7f23f81..0954498dbd2f86c55240017d6aad6ec8cd431410 100755
+--- a/testfiles/cli_tests/check_output.sh
++++ b/testfiles/cli_tests/check_output.sh
+@@ -6,7 +6,7 @@ source "${MY_LOCATION}/../utils/functions.sh"
+ 
+ ensure_command "convert"
+ ensure_command "compare"
+-ensure_command "bc"
++ensure_command "awk"
+ ensure_command "cp"
+ 
+ OUTPUT_FILENAME=$1
+diff --git a/testfiles/rendering_tests/test.sh b/testfiles/rendering_tests/test.sh
+index a6398dd621199ea0ccf286a349bc38b2b520e9e0..ba4be398ec05a95c3185146e91c716f77b976cfb 100755
+--- a/testfiles/rendering_tests/test.sh
++++ b/testfiles/rendering_tests/test.sh
+@@ -5,7 +5,7 @@ MY_LOCATION=$(dirname "$0")
+ source "${MY_LOCATION}/../utils/functions.sh"
+ 
+ ensure_command "compare"
+-ensure_command "bc"
++ensure_command "awk"
+ 
+ if [ "$#" -lt 2 ]; then
+     echo "Pass the path of the inkscape executable as parameter then the name of the test" $#
+diff --git a/testfiles/utils/functions.sh b/testfiles/utils/functions.sh
+index 4e1b48396286539f22de8b22055f7e6f8afa4e79..bf36a36c58e547b78ea0e33f02556c68d40f6d17 100644
+--- a/testfiles/utils/functions.sh
++++ b/testfiles/utils/functions.sh
+@@ -48,7 +48,7 @@ ensure_command()
+ }
+ 
+ export LANG=C # Needed to force . as the decimal separator
+-ensure_command "bc"
++ensure_command "awk"
+ 
+ # Parse out the relative difference between two images from the command line output
+ # of an ImageMagick compare command. In case of error, crash out of the script to ensure the test fails.
+@@ -84,11 +84,10 @@ get_compare_result()
+ #
+ is_relative_error_within_tolerance()
+ {
+-    local CONDITION=$(printf "%.12f * 100 <= $2" "$1")
+-    WITHIN_TOLERANCE=$(echo "${CONDITION}" | bc)
++    WITHIN_TOLERANCE=$(awk -v error="$1" -v tolerance="$2" 'BEGIN { print (error * 100 <= tolerance) ? 1 : 0 }')
+     if [[ $? -ne 0 || ( $WITHIN_TOLERANCE -ne 0 && $WITHIN_TOLERANCE -ne 1 ) ]]
+     then
+-        echo "Warning: An error occurred running 'bc'." >&2
++        echo "Warning: An error occurred running 'awk'." >&2
+         exit 42
+     fi
+     echo "$WITHIN_TOLERANCE"
+@@ -103,7 +102,6 @@ is_relative_error_within_tolerance()
+ # The result of multiplying the passed number by 100, rounded to 2 digits after the decimal point.
+ fraction_to_percentage()
+ {
+-    local FORMULA=$(printf "%.5f * 100" "$1")
+-    echo "$FORMULA" | bc
++    awk -v fraction="$1" 'BEGIN { printf "%.5f\n", fraction * 100 }'
+ }
+ 

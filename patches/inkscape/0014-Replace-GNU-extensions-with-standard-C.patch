@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sat, 28 Nov 2026 22:07:18 +0100
-Subject: [PATCH 14/21] Replace GNU extensions with standard C++
+Subject: [PATCH 14/29] Replace GNU extensions with standard C++
 
 - Named variadic macro parameters (a...) and the comma-swallowing
   ## a: use __VA_ARGS__. debug() is invoked with a format alone, so it

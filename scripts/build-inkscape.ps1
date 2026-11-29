@@ -5,8 +5,9 @@
 .DESCRIPTION
     Enters the MSVC developer environment (scripts\VsDevShell.ps1), writes
     CMakeUserPresets.json (scripts\write-presets.ps1), and runs
-    "cmake --preset <Preset>" and, with -Build, "cmake --build". The output
-    goes to <LogDir>\configure.log and <LogDir>\build.log.
+    "cmake --preset <Preset>", with -Build "cmake --build", and with
+    -Install "cmake --install". The output goes to <LogDir>\configure.log,
+    <LogDir>\build.log and <LogDir>\install.log.
 
     The Inkscape checkout must be prepared with scripts\prepare-inkscape.ps1.
 
@@ -17,6 +18,12 @@
 .PARAMETER KeepGoing
     Ninja presets: keep building after errors ("ninja -k 0"), to collect
     all compile errors in one run.
+
+.PARAMETER Install
+    Run "cmake --install" (after the build, with -Build) into Inkscape's
+    default prefix, build\<Preset>\inkscape; msvc-vs installs into
+    build\msvc-vs\inkscape-<Configuration>. The output goes to
+    <LogDir>\install.log.
 
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-inkscape.ps1 -InkscapeDir C:\work\inkscape -Preset msvc-relwithdebinfo -Build
@@ -31,7 +38,8 @@ param(
     [switch]$Fresh,
     [string]$LogDir,
     [int]$Jobs = 0,
-    [switch]$KeepGoing
+    [switch]$KeepGoing,
+    [switch]$Install
 )
 
 $ErrorActionPreference = 'Stop'
@@ -79,6 +87,17 @@ try {
         if ($KeepGoing -and $Preset -ne 'msvc-vs') { $buildArgs += @('--', '-k', '0') }
         $code = Invoke-Logged (Join-Path $LogDir 'build.log') 'cmake' $buildArgs
         if ($code -ne 0) { Write-Host "BUILD FAILED (exit code $code); log in $LogDir"; exit $code }
+    }
+
+    if ($Install) {
+        $buildDir = Join-Path $InkscapeDir "build\$Preset"
+        $installArgs = @('--install', $buildDir)
+        if ($Preset -eq 'msvc-vs') {
+            # One prefix per configuration: debug and release DLLs share names.
+            $installArgs += @('--config', $Configuration, '--prefix', (Join-Path $buildDir "inkscape-$Configuration"))
+        }
+        $code = Invoke-Logged (Join-Path $LogDir 'install.log') 'cmake' $installArgs
+        if ($code -ne 0) { Write-Host "INSTALL FAILED (exit code $code); log in $LogDir"; exit $code }
     }
 } finally {
     Pop-Location

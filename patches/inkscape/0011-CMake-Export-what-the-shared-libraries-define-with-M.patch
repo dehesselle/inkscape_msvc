@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sat, 28 Nov 2026 23:51:32 +0100
-Subject: [PATCH 11/21] CMake: Export what the shared libraries define with
+Subject: [PATCH 11/29] CMake: Export what the shared libraries define with
  MSVC
 
 inkscape_base has no export annotations. MinGW's linker exports the
@@ -23,15 +23,20 @@ MSVC can't import variables without __declspec(dllimport) in their
 declaration, as MinGW does. inkscape-base-data.h provides
 INKSCAPE_BASE_DATA for the variables used outside inkscape_base.
 
+lib2geom, a separate project that Inkscape builds as a DLL too, gets
+CMake's WINDOWS_EXPORT_ALL_SYMBOLS: it is small enough (about 7600
+exports), and without exports the linker writes no import library.
+
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  CMakeScripts/DefineDependsandFlags.cmake |   2 +
  CMakeScripts/MSVCExportDefinitions.cmake |  28 +++++
  CMakeScripts/msvc-export-def.py          | 136 +++++++++++++++++++++++
+ src/3rdparty/CMakeLists.txt              |   5 +
  src/CMakeLists.txt                       |   9 ++
  src/inkscape-base-data.h                 |  21 ++++
  testfiles/CMakeLists.txt                 |   1 +
- 6 files changed, 197 insertions(+)
+ 7 files changed, 202 insertions(+)
  create mode 100644 CMakeScripts/MSVCExportDefinitions.cmake
  create mode 100644 CMakeScripts/msvc-export-def.py
  create mode 100644 src/inkscape-base-data.h
@@ -225,6 +230,22 @@ index 0000000000000000000000000000000000000000..70a52df166a4bb29c14a842eba1faf1f
 +    if len(sys.argv) != 3:
 +        sys.exit(__doc__)
 +    main(sys.argv[1], sys.argv[2])
+diff --git a/src/3rdparty/CMakeLists.txt b/src/3rdparty/CMakeLists.txt
+index 47ce4d641c1434798ced6856bf4bc562cceebda8..9855d492b56722530dbebefbf5f12956a7a061b5 100644
+--- a/src/3rdparty/CMakeLists.txt
++++ b/src/3rdparty/CMakeLists.txt
+@@ -3,6 +3,11 @@ if(WITH_INTERNAL_2GEOM)
+     include(FetchContent)
+     FetchContent_Declare(2Geom SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/2geom" OVERRIDE_FIND_PACKAGE)
+     FetchContent_MakeAvailable(2Geom)
++    # lib2geom has no export annotations. Unlike inkscape_base it is small
++    # enough for CMake's automatic export (about 7600 symbols with MSVC).
++    if(MSVC AND 2GEOM_BUILD_SHARED)
++        set_target_properties(2geom PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
++    endif()
+ endif()
+ 
+ if(WITH_INTERNAL_UEMF)
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
 index df80d7a74a6bbb5c1cc1780151ad30464c58e5e7..916bb8b9af11dbf6d6e1af56f373943ee3d666fc 100644
 --- a/src/CMakeLists.txt

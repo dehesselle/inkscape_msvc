@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sun, 29 Nov 2026 13:14:02 +0100
+Subject: [PATCH 29/29] Sort the items to cache before taking the set
+ difference
+
+Drawing::_pickItemsForCaching() computes the cached items that are no
+longer to be cached with std::set_difference against the items to
+cache, which it collects in order of their cache score and reverses.
+set_difference needs both ranges sorted the same way, here by pointer
+like the std::set of cached items, so the result could be wrong. The
+debug iterators of MSVC's standard library check this and aborted
+Debug builds as soon as the canvas was drawn.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/display/drawing.cpp | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/src/display/drawing.cpp b/src/display/drawing.cpp
+index 8bee09dd4874c7c8b21744153fd8aa1789966fec..fea6d157002d735077a18b559c94b2460c137079 100644
+--- a/src/display/drawing.cpp
++++ b/src/display/drawing.cpp
+@@ -293,7 +293,8 @@ void Drawing::_pickItemsForCaching()
+         to_cache.emplace_back(rec.item);
+         used += rec.cache_size;
+     }
+-    std::reverse(to_cache.begin(), to_cache.end());
++    // Sorted like _cached_items for set_difference (_candidate_items is sorted by score).
++    std::sort(to_cache.begin(), to_cache.end());
+ 
+     // Uncache the items that are cached but should not be cached.
+     // Note: setCached() modifies _cached_items, so the temporary container is necessary.

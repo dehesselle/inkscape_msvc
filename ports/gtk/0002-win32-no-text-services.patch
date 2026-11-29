@@ -1,0 +1,22 @@
+--- a/gdk/win32/gdkwin32misc.c
++++ b/gdk/win32/gdkwin32misc.c
+@@ -239,7 +239,9 @@
+ {
+   g_return_val_if_fail (GDK_IS_WIN32_DISPLAY (display), FALSE);
+ 
+-  return display->input_locale_items->notification_sink->input_locale_is_ime;
++  /* No sink when the Text Services Framework is unavailable, e.g. in session 0. */
++  return display->input_locale_items->notification_sink != NULL &&
++         display->input_locale_items->notification_sink->input_locale_is_ime;
+ }
+ 
+ GdkKeymap *
+@@ -399,7 +401,7 @@
+     }
+   else if (strcmp ("gtk-im-module", name) == 0)
+     {
+-      const char *im_module = GDK_WIN32_DISPLAY (display)->input_locale_items->notification_sink->input_locale_is_ime ? "ime" : "";
++      const char *im_module = gdk_win32_display_input_locale_is_ime (GDK_WIN32_DISPLAY (display)) ? "ime" : "";
+       GDK_NOTE(MISC, g_print("gdk_screen_get_setting(\"%s\") : %s\n", name, im_module));
+       g_value_set_static_string (value, im_module);
+       return TRUE;

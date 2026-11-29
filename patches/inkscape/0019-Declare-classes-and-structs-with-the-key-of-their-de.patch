@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sat, 28 Nov 2026 22:32:45 +0100
-Subject: [PATCH 19/21] Declare classes and structs with the key of their
+Subject: [PATCH 19/29] Declare classes and structs with the key of their
  definition
 
 MSVC encodes the class key in mangled names, so a function declared
