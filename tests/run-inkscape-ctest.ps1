@@ -5,7 +5,9 @@
 .DESCRIPTION
     Enters the MSVC developer environment (for ctest) and runs ctest. The
     build tree needs no environment of its own: it has the layout of an
-    install prefix (see DESIGN.md). The ctest output
+    install prefix (see DESIGN.md). Git for Windows' bash and POSIX tools,
+    ImageMagick and, with the python feature, a python3 that runs the build
+    tree's Python are on PATH for the run. The ctest output
     goes to <LogDir>\ctest.log, a JUnit report to <LogDir>\ctest.xml.
     Build the tests first: build-inkscape.ps1 -Build -Target tests.
 
@@ -61,6 +63,21 @@ foreach ($dir in @($PosixToolsDir, $ImageMagickDir)) {
     if (-not $dir -or -not (Test-Path $dir)) { Write-Warning "not found: '$dir'; the CLI and rendering tests will not run" }
 }
 $env:PATH = "$ImageMagickDir;$PosixToolsDir;$env:PATH"
+
+# Some checks run Python scripts with lxml as "python3" (check_output.sh).
+# With the python feature, the build tree's Python has lxml: a python3 for
+# bash that runs it, first on PATH (Windows' own python3 is a Store alias).
+$treeBin = if ($Configuration) { Join-Path $BuildDir "$Configuration\bin" } else { Join-Path $BuildDir 'bin' }
+$treePython = Join-Path $treeBin 'python.exe'
+if (Test-Path $treePython) {
+    $shimDir = Join-Path $LogDir 'python3'
+    New-Item -ItemType Directory -Force $shimDir | Out-Null
+    $shim = "#!/bin/sh`nexec '" + ($treePython -replace '\\', '/') + "' `"`$@`"`n"
+    [IO.File]::WriteAllText((Join-Path $shimDir 'python3'), $shim, (New-Object Text.UTF8Encoding $false))
+    $env:PATH = "$shimDir;$env:PATH"
+} else {
+    Write-Warning "no Python in $treeBin (feature python); the checks that run Python scripts will fail"
+}
 
 $ctestArgs = @('--test-dir', $BuildDir, '--output-on-failure', '--parallel', "$Jobs",
     '--timeout', "$TimeoutSeconds", '--output-junit', (Join-Path $LogDir 'ctest.xml'))

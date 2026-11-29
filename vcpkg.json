@@ -201,6 +201,26 @@
           ]
         }
       ]
+    },
+    "python": {
+      "description": "Python extensions: CPython from python.org with the packages of the bundled extensions, pycairo, and PyGObject with the typelibs of GTK and its libraries for extensions with a GTK dialog (no Inkscape option)",
+      "dependencies": [
+        {
+          "name": "gtk",
+          "features": [
+            "introspection"
+          ]
+        },
+        {
+          "name": "harfbuzz",
+          "features": [
+            "introspection"
+          ]
+        },
+        "inkscape-python",
+        "pycairo",
+        "pygobject"
+      ]
     }
   }
 }

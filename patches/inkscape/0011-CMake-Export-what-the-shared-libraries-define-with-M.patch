@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sat, 28 Nov 2026 23:51:32 +0100
-Subject: [PATCH 11/36] CMake: Export what the shared libraries define with
+Subject: [PATCH 11/37] CMake: Export what the shared libraries define with
  MSVC
 
 inkscape_base has no export annotations. MinGW's linker exports the

@@ -1,0 +1,8 @@
+{
+  "name": "inkscape-python",
+  "version": "3.14.10",
+  "description": "The Python of Inkscape's extensions: CPython from python.org's NuGet package (built with MSVC), with the packages of Inkscape's bundled extensions from PyPI wheels (requirements.txt, pinned in sources.cmake), in tools/inkscape-python. Release only.",
+  "homepage": "https://www.python.org",
+  "license": "PSF-2.0",
+  "supports": "windows & x64 & !static"
+}

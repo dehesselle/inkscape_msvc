@@ -1,0 +1,26 @@
+diff --git a/gtk/gtkwindow.c b/gtk/gtkwindow.c
+index 8c3a62c..0d79ac1 100644
+--- a/gtk/gtkwindow.c
++++ b/gtk/gtkwindow.c
+@@ -3410,11 +3410,17 @@ render_paintable_to_texture (GdkPaintable *paintable)
+   gdk_paintable_snapshot (paintable, snapshot, width, height);
+   node = gtk_snapshot_free_to_node (snapshot);
+ 
+-  cr = cairo_create (surface);
+-  gsk_render_node_draw (node, cr);
+-  cairo_destroy (cr);
++  /* An icon that fails to load (for example a symbolic link that a Windows
++   * checkout wrote as a text file) snapshots to no node: leave the texture
++   * transparent instead of crashing. */
++  if (node)
++    {
++      cr = cairo_create (surface);
++      gsk_render_node_draw (node, cr);
++      cairo_destroy (cr);
+ 
+-  gsk_render_node_unref (node);
++      gsk_render_node_unref (node);
++    }
+ 
+   texture = gdk_texture_new_for_surface (surface);
+   cairo_surface_destroy (surface);

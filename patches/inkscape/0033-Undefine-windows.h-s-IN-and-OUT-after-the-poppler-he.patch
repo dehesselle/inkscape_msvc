@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sun, 29 Nov 2026 18:20:26 +0100
-Subject: [PATCH 33/36] Undefine windows.h's IN and OUT after the poppler
+Subject: [PATCH 33/37] Undefine windows.h's IN and OUT after the poppler
  headers
 
 Poppler's goo/gfile.h includes windows.h, which defines IN and OUT as

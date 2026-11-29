@@ -21,6 +21,11 @@
       pixbuf-loaders  tests\inkscape-features\*.webp, *.jxl and *.heic import
                       (gdk-pixbuf loaders) with their size and colors
       nls             --help in German (LANGUAGE=de)
+      python          the prefix's Python imports the extensions' packages,
+                      pycairo and PyGObject with GTK 4's typelibs
+                      (tests\inkscape-features\check-python.py); Inkscape
+                      runs a Python output extension (scour) and a Python
+                      effect (Negative, from --actions)
 
     Output goes to <OutDir>\<check>.log and the PNGs and PDFs next to it.
     librevenge has no check here. Inkscape's ctest suite covers it
@@ -178,6 +183,41 @@ if ($Features -contains 'nls') {
     $code = Invoke-Program $inkscape @('--help') $log $TimeoutSeconds @{ LANGUAGE = 'de' }
     $german = 'Versionsnummer von Inkscape ausgeben'   # "Print Inkscape version"
     Write-Result 'nls-help-de' ((Get-Content -Raw -Encoding UTF8 $log) -match $german) "(exit code $code), see $log"
+}
+
+if ($Features -contains 'python') {
+    Write-Host '--> python'
+    # The packages, pycairo and PyGObject with GTK's typelibs, imported by the
+    # prefix's Python.
+    $log = Join-Path $OutDir 'python-imports.log'
+    $code = Invoke-Program (Join-Path $Prefix 'bin\python.exe') @((Join-Path $samples 'check-python.py')) $log $TimeoutSeconds
+    $output = @(Get-Content -Encoding UTF8 $log | Where-Object { $_ -match '^(ok|FAILED):' })
+    Write-Result 'python-imports' ($code -eq 0) ("(exit code $code) " + ($output -join '; '))
+    # A Python output extension (scour, Optimized SVG).
+    $svg = Join-Path $repo 'tests\inkscape-smoke\shapes.svg'
+    $out = Join-Path $OutDir 'python-scour.svg'
+    if (Convert-File 'python-output-scour' $svg $out @('--export-extension=org.inkscape.output.scour_inkscape')) {
+        $ok = $true
+        try { [xml](Get-Content -Raw -Encoding UTF8 $out) | Out-Null } catch { $ok = $false }
+        Write-Result 'python-output-scour' $ok ("{0} bytes" -f (Get-Item $out).Length)
+    }
+    # A Python effect from --actions: Negative turns a red square cyan.
+    $svg = Join-Path $OutDir 'python-red.svg'
+    Set-Content -Path $svg -Encoding Ascii -Value @"
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <rect id="rect" x="0" y="0" width="16" height="16" style="fill:#ff0000"/>
+</svg>
+"@
+    $png = Join-Path $OutDir 'python-negative.png'
+    if (Test-Path $png) { Remove-Item $png }
+    $log = Join-Path $OutDir 'python-effect-negative.log'
+    $code = Invoke-Program $inkscape @($svg, "--actions=select-by-id:rect;org.inkscape.color.negative.noprefs;export-filename:$png;export-do") $log $TimeoutSeconds
+    if (Test-Path $png) {
+        $p = (Get-PngInfo $png).Pixel
+        Write-Result 'python-effect-negative' ($p.R -lt 16 -and $p.G -gt 240 -and $p.B -gt 240) ("center pixel {0},{1},{2}" -f $p.R, $p.G, $p.B)
+    } else {
+        Write-Result 'python-effect-negative' $false "(exit code $code), no PNG, see $log"
+    }
 }
 
 if ($script:failed) {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sun, 29 Nov 2026 12:14:23 +0100
-Subject: [PATCH 27/36] Give the enums of bit-fields an unsigned underlying
+Subject: [PATCH 27/37] Give the enums of bit-fields an unsigned underlying
  type
 
 MSVC gives an unscoped enum without a fixed type the underlying type

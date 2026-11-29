@@ -1,0 +1,34 @@
+# The Python packages of Inkscape's bundled extensions, as Inkscape's
+# CMakeScripts/InstallMSYS2.cmake installs them for MinGW (pycairo and
+# PyGObject are ports of their own). scripts/update-python-packages.ps1
+# resolves them with their dependencies into sources.cmake.
+#
+# Only wheels, except for packages that PyPI has no wheel of (pure Python).
+--only-binary :all:
+--no-binary scour
+
+# Extensions
+lxml
+numpy
+pillow
+six
+cssselect
+webencodings
+tinycss2
+pyparsing
+pyserial
+packaging
+zstandard
+scour
+
+# Extension manager and clipart importer
+platformdirs
+msgpack
+cachecontrol
+idna
+urllib3
+chardet
+certifi
+requests
+beautifulsoup4
+filelock

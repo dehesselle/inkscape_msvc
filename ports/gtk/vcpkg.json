@@ -1,7 +1,7 @@
 {
   "name": "gtk",
   "version": "4.24.1",
-  "description": "Portable library for creating graphical user interfaces. inkscape_msvc overlay of the upstream port at baseline 9eec002d (2026.10.16): GDK no longer crashes when the Windows Text Services Framework is unavailable, as in session 0 (services, SSH), where gtk_init succeeds but the input language notification sink is missing.",
+  "description": "Portable library for creating graphical user interfaces. inkscape_msvc overlay of the upstream port at baseline 9eec002d (2026.10.16): GDK no longer crashes when the Windows Text Services Framework is unavailable, as in session 0 (services, SSH), where gtk_init succeeds but the input language notification sink is missing. The introspection feature is also supported on Windows (upstream excludes Windows since 4.22.0 without a stated reason; with MSVC it builds the Gdk, Gsk and Gtk typelibs). A window whose icon fails to load no longer crashes GTK: render_paintable_to_texture() drew and unreffed the NULL render node of such an icon (PyGObject extensions whose icon is a symbolic link, which Windows checkouts write as a text file).",
   "homepage": "https://www.gtk.org",
   "license": "LGPL-2.1-or-later AND Apache-2.0",
   "supports": "!android & !xbox & !(arm64 & windows)",
@@ -61,7 +61,7 @@
   "features": {
     "introspection": {
       "description": "Build with introspection",
-      "supports": "!static & !windows",
+      "supports": "!static",
       "dependencies": [
         {
           "name": "gdk-pixbuf",

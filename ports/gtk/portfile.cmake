@@ -15,6 +15,7 @@ vcpkg_extract_source_archive(SOURCE_PATH
     PATCHES
         0001-build.patch
         0002-win32-no-text-services.patch # inkscape_msvc: no crash without TSF (session 0)
+        0003-window-icon-without-render-node.patch # inkscape_msvc: no crash on a window icon that fails to load
 )
 
 vcpkg_find_acquire_program(PKGCONFIG)

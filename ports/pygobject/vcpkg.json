@@ -1,0 +1,32 @@
+{
+  "name": "pygobject",
+  "version": "3.58.1",
+  "description": "Python bindings for GObject-based libraries through GObject Introspection (meson), built against vcpkg's GLib (girepository-2.0) with pycairo for the Python of the inkscape-python port, into its site-packages. Release only. Depends on the typelibs of GLib (gobject-introspection, glib-win32-typelibs) and cairo; those of other libraries come from their ports' introspection features.",
+  "homepage": "https://pygobject.gnome.org",
+  "license": "LGPL-2.1-or-later",
+  "supports": "windows & x64 & !static",
+  "dependencies": [
+    {
+      "name": "cairo",
+      "default-features": false,
+      "features": [
+        "gobject"
+      ]
+    },
+    "glib",
+    "glib-win32-typelibs",
+    {
+      "name": "gobject-introspection",
+      "features": [
+        "cairo"
+      ]
+    },
+    "inkscape-python",
+    "libffi",
+    "pycairo",
+    {
+      "name": "vcpkg-tool-meson",
+      "host": true
+    }
+  ]
+}

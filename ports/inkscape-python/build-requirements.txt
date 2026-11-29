@@ -1,0 +1,4 @@
+# What pip needs to build the packages of requirements.txt that are installed
+# from source (scour: setup.py with setuptools).
+--only-binary :all:
+setuptools

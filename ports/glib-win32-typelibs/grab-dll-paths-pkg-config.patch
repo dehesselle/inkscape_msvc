@@ -1,0 +1,14 @@
+diff --git a/girepository/introspection/meson.build b/girepository/introspection/meson.build
+index f45fd21..d376ffb 100644
+--- a/girepository/introspection/meson.build
++++ b/girepository/introspection/meson.build
+@@ -27,7 +27,8 @@ endif
+ if host_system == 'windows'
+   # Use gio-2.0-uninstalled.pc to find the paths where the GLib DLLs (and their dependent non-system
+   # DLLs that are built as subprojects) are located
+-  check_built_dll_paths_cmd = [get_dll_paths_script, '--build-path=@0@'.format(meson.global_build_root())]
++  check_built_dll_paths_cmd = [get_dll_paths_script, '--build-path=@0@'.format(meson.global_build_root()),
++    '--pkg-config=@0@'.format(find_program('pkg-config').full_path())]
+   meson_pkgconfig_paths = get_option('pkg_config_path')
+   if meson_pkgconfig_paths.length() > 0
+     check_built_dll_paths_cmd += '--pkg-config-path=@0@'.format(';'.join(meson_pkgconfig_paths))

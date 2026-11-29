@@ -9,7 +9,9 @@
       inkscape.commit.
     - Submodules: initializes them, then applies
       patches\inkscape\<submodule path>\*.patch onto the commit the
-      superproject records for that submodule.
+      superproject records for that submodule. Nested submodules the same
+      way, with their full path (share\extensions\other\inkman), onto the
+      commit that their parent's prepared commit records.
 
     Each series is applied with "git am" in a temporary worktree, with fixed
     committer data, so the same patches always give the same commit. The
@@ -17,8 +19,8 @@
     an unchanged series leaves the tree (and the timestamps a build depends
     on) alone.
 
-    Patches never change submodule pointers in the superproject; submodule
-    changes live in their own series.
+    Patches never change submodule pointers, in the superproject or in a
+    submodule; submodule changes live in their own series.
 
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\prepare-inkscape.ps1 -InkscapeDir C:\work\inkscape
@@ -111,20 +113,30 @@ Write-Host "==> Superproject: $($superPatches.Count) patch(es)"
 $target = Get-SeriesCommit $InkscapeDir $Commit $superPatches
 Set-Target $InkscapeDir $target 'superproject'
 
-Write-Host '==> Submodules'
-$paths = (Invoke-Git $InkscapeDir config -f .gitmodules --get-regexp '^submodule\..*\.path$') |
-    ForEach-Object { ($_ -split ' ', 2)[1] }
-foreach ($path in $paths) {
-    $subDir = Join-Path $InkscapeDir $path
-    if (-not (Test-Path (Join-Path $subDir '.git'))) {
-        Invoke-Git $InkscapeDir -c core.autocrlf=false submodule update --init --recursive --filter=blob:none -- $path | Out-Null
-        Invoke-Git $subDir config core.autocrlf false | Out-Null
+# The submodules of $Dir (relative path $Prefix below the checkout), whose
+# own prepared commit is $DirTarget; then their submodules, and so on. Each
+# one starts at the commit that its parent's prepared commit records.
+function Set-Submodules([string]$Dir, [string]$Prefix, [string]$DirTarget) {
+    if (-not (Test-Path (Join-Path $Dir '.gitmodules'))) { return }
+    $paths = (Invoke-Git $Dir config -f .gitmodules --get-regexp '^submodule\..*\.path$') |
+        ForEach-Object { ($_ -split ' ', 2)[1] }
+    foreach ($path in $paths) {
+        $subDir = Join-Path $Dir $path
+        $rel = if ($Prefix) { "$Prefix/$path" } else { $path }
+        if (-not (Test-Path (Join-Path $subDir '.git'))) {
+            Invoke-Git $Dir -c core.autocrlf=false submodule update --init --filter=blob:none -- $path | Out-Null
+            Invoke-Git $subDir config core.autocrlf false | Out-Null
+        }
+        $base = ((Invoke-Git $Dir ls-tree $DirTarget -- $path) -split '\s+')[2]
+        $patches = Get-Patches (Join-Path $patchRoot $rel)
+        $subTarget = Get-SeriesCommit $subDir $base $patches
+        Set-Target $subDir $subTarget "$rel ($($patches.Count) patch(es))"
+        Set-Submodules $subDir $rel $subTarget
     }
-    $base = ((Invoke-Git $InkscapeDir ls-tree $target -- $path) -split '\s+')[2]
-    $patches = Get-Patches (Join-Path $patchRoot $path)
-    $subTarget = Get-SeriesCommit $subDir $base $patches
-    Set-Target $subDir $subTarget "$path ($($patches.Count) patch(es))"
 }
+
+Write-Host '==> Submodules'
+Set-Submodules $InkscapeDir '' $target
 
 # Generated developer files never belong to the tracked tree.
 $exclude = Join-Path $InkscapeDir '.git\info\exclude'

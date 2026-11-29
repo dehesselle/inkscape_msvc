@@ -7,10 +7,11 @@
     The working copy has commits on top of the pinned Inkscape commit in the
     superproject and, where needed, in submodules. This script writes
     - <base>..HEAD of the superproject to patches\inkscape\*.patch
-    - <recorded commit>..HEAD of each submodule to
+    - <recorded commit>..HEAD of each submodule, nested ones included, to
       patches\inkscape\<submodule path>\*.patch
-    replacing the previous series. Superproject commits must not change
-    submodule pointers; submodule changes belong in the submodule's series.
+    replacing the previous series. Commits must not change submodule
+    pointers, in the superproject or in a submodule; submodule changes belong
+    in the submodule's series.
 
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\export-patches.ps1 -InkscapeDir work\inkscape
@@ -40,19 +41,33 @@ function Export-Series([string]$Dir, [string]$Base, [string]$OutDir) {
     return $count
 }
 
-# Gitlinks have mode 160000 in the raw diff.
-$submoduleChanges = & git -C $InkscapeDir diff-tree -r $Commit HEAD | Where-Object { $_ -match '^:\S*160000 ' }
-if ($submoduleChanges) { throw "Superproject commits change submodule pointers:`n$($submoduleChanges -join "`n")" }
+# Commits of a series must not change submodule pointers (gitlinks have mode
+# 160000 in the raw diff).
+function Assert-NoGitlinkChanges([string]$Dir, [string]$Base, [string]$Label) {
+    $changes = & git -C $Dir diff-tree -r $Base HEAD | Where-Object { $_ -match '^:\S*160000 ' }
+    if ($changes) { throw "Commits of $Label change submodule pointers:`n$($changes -join "`n")" }
+}
 
+# The series of the submodules of $Dir (relative path $Prefix), whose series
+# base is $DirBase, and of their submodules. A submodule's base is the commit
+# its parent's base records (the series don't change pointers).
+function Export-Submodules([string]$Dir, [string]$Prefix, [string]$DirBase) {
+    if (-not (Test-Path (Join-Path $Dir '.gitmodules'))) { return }
+    $paths = (& git -C $Dir config -f .gitmodules --get-regexp '^submodule\..*\.path$') |
+        ForEach-Object { ($_ -split ' ', 2)[1] }
+    foreach ($path in $paths) {
+        $subDir = Join-Path $Dir $path
+        if (-not (Test-Path (Join-Path $subDir '.git'))) { continue }
+        $rel = if ($Prefix) { "$Prefix/$path" } else { $path }
+        $base = ((& git -C $Dir ls-tree $DirBase -- $path) -split '\s+')[2]
+        Assert-NoGitlinkChanges $subDir $base $rel
+        $n = Export-Series $subDir $base (Join-Path $patchRoot $rel)
+        if ($n) { Write-Host "$rel`: $n patch(es)" }
+        Export-Submodules $subDir $rel $base
+    }
+}
+
+Assert-NoGitlinkChanges $InkscapeDir $Commit 'the superproject'
 $n = Export-Series $InkscapeDir $Commit $patchRoot
 Write-Host "superproject: $n patch(es)"
-
-$paths = (& git -C $InkscapeDir config -f .gitmodules --get-regexp '^submodule\..*\.path$') |
-    ForEach-Object { ($_ -split ' ', 2)[1] }
-foreach ($path in $paths) {
-    $subDir = Join-Path $InkscapeDir $path
-    if (-not (Test-Path (Join-Path $subDir '.git'))) { continue }
-    $base = ((& git -C $InkscapeDir ls-tree $Commit -- $path) -split '\s+')[2]
-    $n = Export-Series $subDir $base (Join-Path $patchRoot $path)
-    if ($n) { Write-Host "$path`: $n patch(es)" }
-}
+Export-Submodules $InkscapeDir '' $Commit

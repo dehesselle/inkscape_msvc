@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sun, 29 Nov 2026 18:47:03 +0100
-Subject: [PATCH 35/36] Don't declare the Visio stencil generator with
+Subject: [PATCH 35/37] Don't declare the Visio stencil generator with
  librevenge's API macro
 
 RVNGSVGDrawingGenerator_WithTitle in the symbols dialog is a class of

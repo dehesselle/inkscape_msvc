@@ -1,0 +1,22 @@
+{
+  "name": "pycairo",
+  "version": "1.29.2",
+  "description": "Python bindings for cairo (meson), built against vcpkg's cairo for the Python of the inkscape-python port, into its site-packages. Release only.",
+  "homepage": "https://pycairo.readthedocs.io",
+  "license": "LGPL-2.1-only OR MPL-1.1",
+  "supports": "windows & x64 & !static",
+  "dependencies": [
+    {
+      "name": "cairo",
+      "default-features": false,
+      "features": [
+        "freetype"
+      ]
+    },
+    "inkscape-python",
+    {
+      "name": "vcpkg-tool-meson",
+      "host": true
+    }
+  ]
+}

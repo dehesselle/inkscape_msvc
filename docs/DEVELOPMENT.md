@@ -45,6 +45,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-deps.ps1 [-Fea
 
 [scripts/build-deps.ps1](../scripts/build-deps.ps1) runs vcpkg in manifest mode for `x64-windows` (debug and release) and installs into `vcpkg_installed\`, with every optional feature of the manifest (see [MANUAL.md](MANUAL.md#optional-features)) unless `-Features` names some (`core`: none). The vcpkg output goes to `logs\deps-<timestamp>\vcpkg-install.log` (or `-LogDir`). When a port fails, the logs of the failed port are copied from vcpkg's buildtrees into the same folder.
 
+### Python packages
+
+The `inkscape-python` port pins python.org's NuGet package and the PyPI files of the extensions' packages in `ports\inkscape-python\sources.cmake`. After changing the port's version (`vcpkg.json`) or `requirements.txt`, regenerate it:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\update-python-packages.ps1
+```
+
+[scripts/update-python-packages.ps1](../scripts/update-python-packages.ps1) downloads the NuGet package into `%TEMP%\inkscape-python-update` and lets its pip resolve the requirements (wheels only, except for the packages `requirements.txt` exempts) and `build-requirements.txt` (what pip needs to build those). It checks each file against PyPI's SHA-256 and writes its SHA-512. The machine needs no Python.
+
 ## Devlibs
 
 ```powershell
@@ -63,7 +73,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-deps-smoke.ps1
 
 ## Inkscape and its patch series
 
-The MSVC fixes for Inkscape are `git format-patch` series in [patches/inkscape](../patches/inkscape): `*.patch` for the superproject, `<submodule path>/*.patch` for submodules (see [DESIGN.md](DESIGN.md) for how they are applied).
+The MSVC fixes for Inkscape are `git format-patch` series in [patches/inkscape](../patches/inkscape): `*.patch` for the superproject, `<submodule path>/*.patch` for submodules, with the full path for nested ones such as `share/extensions/other/inkman` (see [DESIGN.md](DESIGN.md) for how they are applied).
 
 Prepare a checkout (clone if needed, apply the series, branch `msvc`) and configure or build it:
 
@@ -90,7 +100,7 @@ tests\run-inkscape-ctest.ps1 -BuildDir C:\work\inkscape\build\msvc-relwithdebinf
 
 [tests/run-inkscape-smoke.ps1](../tests/run-inkscape-smoke.ps1) runs an installed Inkscape (`build-inkscape.ps1 -Install`) or a build tree with the caller's environment: `--version` and a PNG export of each [tests/inkscape-smoke](../tests/inkscape-smoke) SVG (shapes, text, filters), which must have the SVG's size and more than one color. Output and PNGs go to `logs\inkscape-smoke\<path below build\>\`.
 
-[tests/run-inkscape-features.ps1](../tests/run-inkscape-features.ps1) checks the optional features in the same way (`-Features`, default all): PDF export with cairo and CapyPDF and the import of both PDFs, GraphicsMagick's *Negate* on an embedded image, the import of the WebP, JPEG XL and HEIC samples in [tests/inkscape-features](../tests/inkscape-features), `--help` in German, and that GtkSourceView's DLL is there. ctest covers the librevenge formats and more of the others. Output goes to `logs\inkscape-features\<path below build\>\`.
+[tests/run-inkscape-features.ps1](../tests/run-inkscape-features.ps1) checks the optional features in the same way (`-Features`, default all): PDF export with cairo and CapyPDF and the import of both PDFs, GraphicsMagick's *Negate* on an embedded image, the import of the WebP, JPEG XL and HEIC samples in [tests/inkscape-features](../tests/inkscape-features), `--help` in German, that GtkSourceView's DLL is there, and for `python` that the prefix's Python imports the extensions' packages and PyGObject with GTK 4, and that Inkscape runs a Python output extension and a Python effect. ctest covers the librevenge formats and more of the others. Output goes to `logs\inkscape-features\<path below build\>\`.
 
 ```powershell
 tests\run-inkscape-benchmark.ps1 -Prefix C:\work\inkscape\build\msvc-debug,C:\work\inkscape\build\msvc-relwithdebinfo [-Runs 3] [-NoGui]
@@ -98,7 +108,7 @@ tests\run-inkscape-benchmark.ps1 -Prefix C:\work\inkscape\build\msvc-debug,C:\wo
 
 [tests/run-inkscape-benchmark.ps1](../tests/run-inkscape-benchmark.ps1) compares builds on a large generated SVG ([tests/inkscape-bench/make-large-svg.ps1](../tests/inkscape-bench/make-large-svg.ps1): 3000 Bezier paths with gradients, 30 blurred and 20 clipped groups): `--version` and a PNG export from the command line, and in the GUI ([tests/inkscape-bench/bench-gui.ps1](../tests/inkscape-bench/bench-gui.ps1), through `gui-smoke.ps1`) the startup, opening the SVG, and zoom and scroll steps, each until Inkscape is idle again. It reports the median of the runs and writes `results.json` and `results.md` to `logs\inkscape-benchmark\`.
 
-[tests/run-inkscape-ctest.ps1](../tests/run-inkscape-ctest.ps1) runs Inkscape's ctest suite in a build tree (build the tests first with `build-inkscape.ps1 -Build -Target tests`). It puts ImageMagick and Git for Windows' `usr\bin` (bash and the POSIX tools of the CLI and rendering test scripts) on PATH for the run. Logs and a JUnit report go to `logs\inkscape-ctest\<preset>\`. Some CLI tests write the same output files and fail now and then when run in parallel; rerun failures with `-Jobs 1 -CtestArguments --rerun-failed`.
+[tests/run-inkscape-ctest.ps1](../tests/run-inkscape-ctest.ps1) runs Inkscape's ctest suite in a build tree (build the tests first with `build-inkscape.ps1 -Build -Target tests`). It puts ImageMagick and Git for Windows' `usr\bin` (bash and the POSIX tools of the CLI and rendering test scripts) on PATH for the run, and with the `python` feature a `python3` for bash that runs the build tree's Python (some checks run Python scripts that use lxml). Logs and a JUnit report go to `logs\inkscape-ctest\<preset>\`. Some CLI tests write the same output files and fail now and then when run in parallel; rerun failures with `-Jobs 1 -CtestArguments --rerun-failed`.
 
 ## GUI programs
 

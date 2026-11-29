@@ -55,6 +55,7 @@ Inkscape's optional features are vcpkg manifest features of this repository ([vc
 | `spelling` | Spell checking with the Windows spell checker (libspelling, enchant) | `WITH_LIBSPELLING` |
 | `pixbuf-loaders` | Import of WebP, HEIF and JPEG XL images; color fonts with SVG glyphs | none (gdk-pixbuf loaders) |
 | `nls` | The translated user interface | `WITH_NLS` |
+| `python` | Python extensions: Python 3.14 from python.org with the packages of the bundled extensions, and PyGObject for extensions with a GTK dialog | none (Python in `bin\`) |
 
 With devlibs you get the features they were built with (`devlibs.json` lists them; the releases have every feature). From source, `setup-dev.ps1` selects every feature; `-Features pdf,nls` selects some, `-Features core` none. The presets' description in Visual Studio names the selected features.
 

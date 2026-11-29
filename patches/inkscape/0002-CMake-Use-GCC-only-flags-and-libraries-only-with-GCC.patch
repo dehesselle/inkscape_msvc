@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sat, 28 Nov 2026 21:20:57 +0100
-Subject: [PATCH 02/36] CMake: Use GCC-only flags and libraries only with
+Subject: [PATCH 02/37] CMake: Use GCC-only flags and libraries only with
  GCC/Clang
 
 The warning, hardening and target flags (-Werror=..., -fstack-protector-

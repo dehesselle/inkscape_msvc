@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sun, 29 Nov 2026 11:24:18 +0100
-Subject: [PATCH 22/36] CMake: Install the runtime of vcpkg dependencies on
+Subject: [PATCH 22/37] CMake: Install the runtime of vcpkg dependencies on
  Windows
 
 With vcpkg instead of MSYS2, InstallMSYS2.cmake doesn't apply and an

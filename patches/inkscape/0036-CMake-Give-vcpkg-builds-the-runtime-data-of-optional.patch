@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sun, 29 Nov 2026 19:09:13 +0100
-Subject: [PATCH 36/36] CMake: Give vcpkg builds the runtime data of optional
+Subject: [PATCH 36/37] CMake: Give vcpkg builds the runtime data of optional
  features
 
 The optional features need files at run time that no executable links
