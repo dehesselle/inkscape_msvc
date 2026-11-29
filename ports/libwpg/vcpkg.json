@@ -1,0 +1,16 @@
+{
+  "name": "libwpg",
+  "version": "0.3.4",
+  "description": "libwpg: import filter for WordPerfect Graphics (WPG). inkscape_msvc port, not in upstream vcpkg: builds with its own CMakeLists.txt instead of autotools.",
+  "homepage": "https://sourceforge.net/p/libwpg/wiki/Home/",
+  "license": "MPL-2.0 OR LGPL-2.1-or-later",
+  "dependencies": [
+    "boost-optional",
+    "librevenge",
+    "libwpd",
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    }
+  ]
+}

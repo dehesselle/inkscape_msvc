@@ -1,0 +1,15 @@
+{
+  "name": "libwpd",
+  "version": "0.10.3",
+  "description": "libwpd: import filter for WordPerfect documents (needed by libwpg). inkscape_msvc port, not in upstream vcpkg: builds with its own CMakeLists.txt instead of autotools.",
+  "homepage": "https://sourceforge.net/p/libwpd/wiki/Home/",
+  "license": "MPL-2.0 OR LGPL-2.1-or-later",
+  "dependencies": [
+    "boost-spirit",
+    "librevenge",
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    }
+  ]
+}

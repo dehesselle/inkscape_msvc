@@ -1,0 +1,30 @@
+--- a/gdk-pixbuf/CMakeLists.txt
++++ b/gdk-pixbuf/CMakeLists.txt
+@@ -1,20 +1,18 @@
+-if(UNIX OR MINGW)
++if(UNIX OR WIN32)
+   find_package(PkgConfig)
+-  pkg_check_modules(GDKPIXBUF2 gdk-pixbuf-2.0)
++  pkg_check_modules(GDKPIXBUF2 gdk-pixbuf-2.0 IMPORTED_TARGET)
+ 
+   if(GDKPIXBUF2_FOUND)
+-    execute_process(
+-      COMMAND ${PKG_CONFIG_EXECUTABLE} gdk-pixbuf-2.0 --variable gdk_pixbuf_moduledir
+-              --define-variable=prefix=${CMAKE_INSTALL_PREFIX} OUTPUT_VARIABLE GDKPIXBUF2_MODULE_DIR
+-      OUTPUT_STRIP_TRAILING_WHITESPACE)
++    # Below the install prefix (lib/gdk-pixbuf-2.0/<binary version>/loaders),
++    # where gdk-pixbuf looks for loaders relative to its own prefix.
++    pkg_get_variable(GDKPIXBUF2_BINARY_VERSION gdk-pixbuf-2.0 gdk_pixbuf_binary_version)
++    set(GDKPIXBUF2_MODULE_DIR "${CMAKE_INSTALL_LIBDIR}/gdk-pixbuf-2.0/${GDKPIXBUF2_BINARY_VERSION}/loaders")
+ 
+     add_library(pixbufloader-heif MODULE pixbufloader-heif.c)
+ 
+     target_include_directories(pixbufloader-heif PRIVATE ${GDKPIXBUF2_INCLUDE_DIRS} ${libheif_BINARY_DIR} ${libheif_SOURCE_DIR}/libheif/api)
+ 
+-    target_link_directories(pixbufloader-heif PRIVATE ${GDKPIXBUF2_LIBRARY_DIRS})
+-
+-    target_link_libraries(pixbufloader-heif PUBLIC ${GDKPIXBUF2_LIBRARIES} heif)
++    target_link_libraries(pixbufloader-heif PUBLIC PkgConfig::GDKPIXBUF2 heif)
+ 
+     install(TARGETS pixbufloader-heif DESTINATION ${GDKPIXBUF2_MODULE_DIR})
+   endif()

@@ -43,7 +43,7 @@ Visual Studio's developer environment sets `VCPKG_ROOT` to the copy of vcpkg bun
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-deps.ps1 [-Features <f1>,<f2>]
 ```
 
-[scripts/build-deps.ps1](../scripts/build-deps.ps1) runs vcpkg in manifest mode for `x64-windows` (debug and release) and installs into `vcpkg_installed\`. The vcpkg output goes to `logs\deps-<timestamp>\vcpkg-install.log` (or `-LogDir`). When a port fails, the logs of the failed port are copied from vcpkg's buildtrees into the same folder.
+[scripts/build-deps.ps1](../scripts/build-deps.ps1) runs vcpkg in manifest mode for `x64-windows` (debug and release) and installs into `vcpkg_installed\`, with every optional feature of the manifest (see [MANUAL.md](MANUAL.md#optional-features)) unless `-Features` names some (`core`: none). The vcpkg output goes to `logs\deps-<timestamp>\vcpkg-install.log` (or `-LogDir`). When a port fails, the logs of the failed port are copied from vcpkg's buildtrees into the same folder.
 
 ## Devlibs
 
@@ -51,7 +51,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-deps.ps1 [-Fea
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\export-devlibs.ps1 [-Name <name>] [-OutputDir <dir>]
 ```
 
-[scripts/export-devlibs.ps1](../scripts/export-devlibs.ps1) packs the installed dependencies (`build-deps.ps1` first) into `out\<name>.7z` with `<name>.7z.sha256`; the default name is `inkscape-devlibs-msvc-x64-core-<yyyyMMdd>`. It refuses to run with another compiler than Visual Studio 2022's (MSVC 14.4x, DESIGN principle 7). The archive holds vcpkg's export of the installed tree, including the export's `vcpkg.exe`, which the toolchain runs after linking (`vcpkg z-applocal`), and `devlibs.json` with the vcpkg baseline, the compiler and the package list. Developers pass it to `setup-dev.ps1 -Devlibs` (see [MANUAL.md](MANUAL.md)); on a build machine, `build-inkscape.ps1 -Devlibs <unpacked folder>` builds against it.
+[scripts/export-devlibs.ps1](../scripts/export-devlibs.ps1) packs the installed dependencies (`build-deps.ps1` first) into `out\<name>.7z` with `<name>.7z.sha256`; the default name is `inkscape-devlibs-msvc-x64-<yyyyMMdd>` (with `-core` when it has no features). `-Features` (default: all) names the features it is exported with; the script checks that their packages are installed. It refuses to run with another compiler than Visual Studio 2022's (MSVC 14.4x, DESIGN principle 7). The archive holds vcpkg's export of the installed tree, including the export's `vcpkg.exe`, which the toolchain runs after linking (`vcpkg z-applocal`), and `devlibs.json` with the vcpkg baseline, the compiler, the features and the package list. Developers pass it to `setup-dev.ps1 -Devlibs` (see [MANUAL.md](MANUAL.md)); on a build machine, `build-inkscape.ps1 -Devlibs <unpacked folder>` builds against it.
 
 ## Testing the dependencies
 
@@ -84,10 +84,13 @@ To change a patch, edit the maintainer working copy `work\inkscape` (gitignored)
 
 ```powershell
 tests\run-inkscape-smoke.ps1 -Prefix C:\work\inkscape\build\msvc-relwithdebinfo\inkscape
+tests\run-inkscape-features.ps1 -Prefix C:\work\inkscape\build\msvc-relwithdebinfo [-Features pdf,nls]
 tests\run-inkscape-ctest.ps1 -BuildDir C:\work\inkscape\build\msvc-relwithdebinfo [-Jobs 1] [-CtestArguments --rerun-failed]
 ```
 
 [tests/run-inkscape-smoke.ps1](../tests/run-inkscape-smoke.ps1) runs an installed Inkscape (`build-inkscape.ps1 -Install`) or a build tree with the caller's environment: `--version` and a PNG export of each [tests/inkscape-smoke](../tests/inkscape-smoke) SVG (shapes, text, filters), which must have the SVG's size and more than one color. Output and PNGs go to `logs\inkscape-smoke\<path below build\>\`.
+
+[tests/run-inkscape-features.ps1](../tests/run-inkscape-features.ps1) checks the optional features in the same way (`-Features`, default all): PDF export with cairo and CapyPDF and the import of both PDFs, GraphicsMagick's *Negate* on an embedded image, the import of the WebP, JPEG XL and HEIC samples in [tests/inkscape-features](../tests/inkscape-features), `--help` in German, and that GtkSourceView's DLL is there. ctest covers the librevenge formats and more of the others. Output goes to `logs\inkscape-features\<path below build\>\`.
 
 ```powershell
 tests\run-inkscape-benchmark.ps1 -Prefix C:\work\inkscape\build\msvc-debug,C:\work\inkscape\build\msvc-relwithdebinfo [-Runs 3] [-NoGui]

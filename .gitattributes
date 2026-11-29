@@ -1,2 +1,3 @@
 # Patch series must stay byte-exact (no CRLF conversion on Windows checkouts).
 *.patch -text
+*.diff -text

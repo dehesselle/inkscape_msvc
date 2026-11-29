@@ -24,6 +24,22 @@ The script checks the prerequisites, checks the archive against its `.sha256` fi
 
 Without `-Devlibs`, vcpkg builds the dependencies from source on the first configure (about an hour on 16 cores). That needs a vcpkg clone in `C:\vcpkg` or `-VcpkgRoot`.
 
+### Optional features
+
+Inkscape's optional features are vcpkg manifest features of this repository ([vcpkg.json](../vcpkg.json)). Each one brings its dependencies and switches on its Inkscape options in the presets; the options of the features you leave out are off:
+
+| Feature | What it adds | Inkscape options |
+| --- | --- | --- |
+| `pdf` | PDF import (poppler) and the CapyPDF export | `WITH_POPPLER`, `ENABLE_POPPLER_CAIRO`, `WITH_CAPYPDF` |
+| `librevenge` | Import of WordPerfect Graphics, Visio and CorelDRAW files | `WITH_LIBWPG`, `WITH_LIBVISIO`, `WITH_LIBCDR` |
+| `raster` | *Extensions > Raster* (GraphicsMagick) | `WITH_GRAPHICS_MAGICK` |
+| `gtksourceview` | Syntax highlighting in the XML editor | `WITH_GSOURCEVIEW` |
+| (`spelling`) | Spell checking: not available yet, libspelling doesn't build with MSVC (see [milestones](milestones.md)); `WITH_LIBSPELLING` is off | |
+| `pixbuf-loaders` | Import of WebP, HEIF and JPEG XL images; color fonts with SVG glyphs | none (gdk-pixbuf loaders) |
+| `nls` | The translated user interface | `WITH_NLS` |
+
+With devlibs you get the features they were built with (`devlibs.json` lists them). From source, `setup-dev.ps1` selects every feature; `-Features pdf,nls` selects some, `-Features core` none. The presets' description in Visual Studio names the selected features.
+
 Run `setup-dev.ps1` again after pulling this repository: it moves the checkout to the new patch series and only rewrites files that changed, so builds stay incremental. Your own commits on top of branch `msvc` are not kept, so work on a branch of your own.
 
 ## Building and debugging in Visual Studio

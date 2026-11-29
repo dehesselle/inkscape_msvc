@@ -11,6 +11,12 @@
     toolchain file. Adds devlibs.json (what the archive was built from) and
     packs <Name>.7z with a <Name>.7z.sha256 next to it into -OutputDir.
 
+    devlibs.json records the optional features (-Features, default every
+    feature of the manifest; scripts\Features.ps1); scripts\write-presets.ps1
+    switches on their Inkscape options for builds against the devlibs. The
+    script checks that the dependencies of each feature are installed. The
+    default name says "core" when there are no features.
+
     Devlibs must be built with the oldest supported toolset, Visual Studio
     2022 (v143): the toolset that links must be at least as new as the one
     that compiled the libraries. The script refuses other compilers.
@@ -20,7 +26,8 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Name = ('inkscape-devlibs-msvc-x64-core-' + (Get-Date -Format 'yyyyMMdd')),
+    [string]$Name,
+    [string[]]$Features = @('all'),
     [string]$OutputDir,
     [string]$InstallRoot,
     [string]$VcpkgRoot = $(if ($env:VCPKG_ROOT) { $env:VCPKG_ROOT } else { 'C:\vcpkg' }),
@@ -34,6 +41,15 @@ if (-not $InstallRoot) { $InstallRoot = Join-Path $repo 'vcpkg_installed' }
 $vcpkg = Join-Path $VcpkgRoot 'vcpkg.exe'
 foreach ($tool in $vcpkg, $SevenZip) { if (-not (Test-Path $tool)) { throw "$tool not found." } }
 if (-not (Test-Path (Join-Path $InstallRoot 'x64-windows'))) { throw "No installed tree at $InstallRoot; run scripts\build-deps.ps1 first." }
+
+. (Join-Path $repo 'scripts\Features.ps1')
+$Features = Resolve-Features $repo $Features
+$installedFeatures = Get-InstalledFeatures $repo $InstallRoot
+$missing = @($Features | Where-Object { $installedFeatures -notcontains $_ })
+if ($missing.Count -gt 0) { throw "Feature(s) $($missing -join ', ') not installed; run scripts\build-deps.ps1 with them." }
+if (-not $Name) {
+    $Name = 'inkscape-devlibs-msvc-x64-' + $(if ($Features.Count -eq 0) { 'core-' } else { '' }) + (Get-Date -Format 'yyyyMMdd')
+}
 
 # The compiler vcpkg builds with (VsDevShell.ps1 picks the same installation).
 . (Join-Path $repo 'scripts\VsDevShell.ps1')
@@ -75,6 +91,7 @@ $info = [ordered]@{
     triplet        = 'x64-windows'
     visual_studio  = $vsVersion
     msvc           = $compilerVersion
+    features       = @($Features)
     packages       = @($packages)
 }
 $info | ConvertTo-Json | Set-Content -Path (Join-Path $staging 'devlibs.json') -Encoding Ascii

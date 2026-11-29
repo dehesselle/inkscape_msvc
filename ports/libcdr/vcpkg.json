@@ -1,0 +1,21 @@
+{
+  "name": "libcdr",
+  "version": "0.1.8",
+  "description": "libcdr: import filter for CorelDRAW drawings (CDR, CMX). inkscape_msvc port, not in upstream vcpkg: builds with its own CMakeLists.txt instead of autotools.",
+  "homepage": "https://wiki.documentfoundation.org/DLP/Libraries/libcdr",
+  "license": "MPL-2.0",
+  "dependencies": [
+    "boost-algorithm",
+    "boost-optional",
+    "boost-property-tree",
+    "boost-spirit",
+    "icu",
+    "lcms",
+    "librevenge",
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    },
+    "zlib"
+  ]
+}

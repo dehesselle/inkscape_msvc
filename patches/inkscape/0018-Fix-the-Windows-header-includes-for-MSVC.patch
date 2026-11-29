@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sat, 28 Nov 2026 22:11:54 +0100
-Subject: [PATCH 18/31] Fix the Windows header includes for MSVC
+Subject: [PATCH 18/36] Fix the Windows header includes for MSVC
 
 - libloaderapi.h needs the definitions of windows.h before it; with the
   Windows SDK, winnt.h stops with "No Target Architecture" without

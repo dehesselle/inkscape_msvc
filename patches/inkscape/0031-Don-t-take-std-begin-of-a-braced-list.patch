@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sun, 29 Nov 2026 17:11:25 +0100
-Subject: [PATCH 31/31] Don't take std::begin of a braced list
+Subject: [PATCH 31/36] Don't take std::begin of a braced list
 
 Some calls passed std::begin({ a, b, ... }) as a pointer to an array:
 the Path *const * of Shape::ConvertToForme() in path-boolop.cpp, the

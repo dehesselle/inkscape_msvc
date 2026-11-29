@@ -1,0 +1,18 @@
+--- a/meson.build
++++ b/meson.build
+@@ -185,3 +185,15 @@
+     install: true
+   )
+ endif
++
++# inkscape_msvc: the gdk-pixbuf loader, as the autotools build makes it
++# (SVG-in-OpenType glyphs and SVG files through GdkPixbuf), below the prefix,
++# where gdk-pixbuf looks for loaders relative to its own prefix.
++gdk_pixbuf_binary_version = gdk_pixbuf_dep.get_variable(pkgconfig: 'gdk_pixbuf_binary_version')
++shared_module('pixbufloader-svg', 'gdk-pixbuf-loader/io-svg.c',
++  c_args: ['-DGDK_PIXBUF_ENABLE_BACKEND', '-DG_LOG_DOMAIN="libpixbufloader-svg"'],
++  include_directories: librsvg_inc_priv,
++  dependencies: [librsvg_dep, gdk_pixbuf_dep],
++  install: true,
++  install_dir: get_option('libdir') / 'gdk-pixbuf-2.0' / gdk_pixbuf_binary_version / 'loaders'
++)

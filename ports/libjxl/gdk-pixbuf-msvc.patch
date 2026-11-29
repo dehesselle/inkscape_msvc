@@ -1,0 +1,31 @@
+--- a/plugins/CMakeLists.txt
++++ b/plugins/CMakeLists.txt
+@@ -3,7 +3,7 @@
+ # Use of this source code is governed by a BSD-style
+ # license that can be found in the LICENSE file.
+ 
+-if(NOT MSVC)
++if(TRUE) # inkscape_msvc: the loader builds with MSVC too
+   option(JPEGXL_ENABLE_PLUGIN_GDKPIXBUF "Enable plugin for GdkPixbuf image loading library" ON)
+   if(JPEGXL_ENABLE_PLUGIN_GDKPIXBUF)
+     add_subdirectory(gdk-pixbuf)
+--- a/plugins/gdk-pixbuf/CMakeLists.txt
++++ b/plugins/gdk-pixbuf/CMakeLists.txt
+@@ -26,8 +26,16 @@
+ # Note: This only needs the decoder library, but we don't install the decoder
+ # shared library.
+ target_link_libraries(pixbufloader-jxl jxl jxl_threads lcms2 PkgConfig::Gdk-Pixbuf)
++if(MSVC)
++  # Export the entry points fill_info and fill_vtable (the visibility
++  # settings above do it for GCC and Clang).
++  set_target_properties(pixbufloader-jxl PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
++endif()
+ 
+-execute_process(COMMAND ${PKG_CONFIG_EXECUTABLE} gdk-pixbuf-2.0 --variable gdk_pixbuf_moduledir --define-variable=prefix=${CMAKE_INSTALL_PREFIX} OUTPUT_VARIABLE GDK_PIXBUF_MODULEDIR OUTPUT_STRIP_TRAILING_WHITESPACE)
++# Below the install prefix, where gdk-pixbuf looks for loaders relative to
++# its own prefix.
++pkg_get_variable(GDK_PIXBUF_BINARY_VERSION gdk-pixbuf-2.0 gdk_pixbuf_binary_version)
++set(GDK_PIXBUF_MODULEDIR "${CMAKE_INSTALL_LIBDIR}/gdk-pixbuf-2.0/${GDK_PIXBUF_BINARY_VERSION}/loaders")
+ install(TARGETS pixbufloader-jxl DESTINATION "${GDK_PIXBUF_MODULEDIR}")
+ 
+ # Instead of the following, we might instead add the

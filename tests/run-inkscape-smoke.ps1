@@ -36,54 +36,13 @@ if (-not $OutDir) {
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $inkscape = Join-Path $Prefix 'bin\inkscape.com'
 if (-not (Test-Path $inkscape)) { throw "$inkscape not found" }
-Add-Type -AssemblyName System.Drawing
-
-# Runs a program, writes its stdout and stderr to $Log, returns the exit code.
-function Invoke-Program([string]$Exe, [string[]]$Arguments, [string]$Log) {
-    $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = $Exe
-    $psi.Arguments = ($Arguments | ForEach-Object { '"' + $_ + '"' }) -join ' '
-    $psi.UseShellExecute = $false
-    $psi.RedirectStandardOutput = $true
-    $psi.RedirectStandardError = $true
-    $p = [System.Diagnostics.Process]::Start($psi)
-    $out = $p.StandardOutput.ReadToEndAsync()
-    $err = $p.StandardError.ReadToEndAsync()
-    if (-not $p.WaitForExit($TimeoutSeconds * 1000)) {
-        $p.Kill()
-        $p.WaitForExit()
-        $code = 'timeout'
-    } else {
-        $code = $p.ExitCode
-    }
-    $text = "> $Exe $($psi.Arguments)`r`nexit code: $code`r`n--- stdout`r`n$($out.Result)`r`n--- stderr`r`n$($err.Result)"
-    Set-Content -Path $Log -Value $text -Encoding UTF8
-    return $code
-}
-
-# Width, height and number of distinct colors (up to a limit) of a PNG.
-function Get-PngInfo([string]$Path) {
-    $bmp = New-Object System.Drawing.Bitmap($Path)
-    try {
-        $colors = @{}
-        $stepX = [Math]::Max(1, [int]($bmp.Width / 50))
-        $stepY = [Math]::Max(1, [int]($bmp.Height / 50))
-        for ($y = 0; $y -lt $bmp.Height; $y += $stepY) {
-            for ($x = 0; $x -lt $bmp.Width; $x += $stepX) {
-                $colors[$bmp.GetPixel($x, $y).ToArgb()] = $true
-            }
-        }
-        return @{ Width = $bmp.Width; Height = $bmp.Height; Colors = $colors.Count }
-    } finally {
-        $bmp.Dispose()
-    }
-}
+. (Join-Path $repo 'tests\InkscapeTest.ps1')
 
 $failed = @()
 
 Write-Host '--> --version'
 $log = Join-Path $OutDir 'version.log'
-$code = Invoke-Program $inkscape @('--version') $log
+$code = Invoke-Program $inkscape @('--version') $log $TimeoutSeconds
 $version = (Get-Content $log | Where-Object { $_ -match '^Inkscape \d' } | Select-Object -First 1)
 if ($code -eq 0 -and $version) { Write-Host "ok: $version" }
 else { Write-Host "FAILED: --version (exit code $code), see $log"; $failed += '--version' }
@@ -95,7 +54,7 @@ foreach ($svg in Get-ChildItem (Join-Path $repo 'tests\inkscape-smoke') -Filter 
     $log = Join-Path $OutDir "$name.log"
     if (Test-Path $png) { Remove-Item $png }
     $start = Get-Date
-    $code = Invoke-Program $inkscape @('--export-type=png', "--export-filename=$png", $svg.FullName) $log
+    $code = Invoke-Program $inkscape @('--export-type=png', "--export-filename=$png", $svg.FullName) $log $TimeoutSeconds
     $seconds = [Math]::Round(((Get-Date) - $start).TotalSeconds, 1)
     if ($code -ne 0 -or -not (Test-Path $png)) {
         Write-Host "FAILED: $($svg.Name) (exit code $code, $seconds s), see $log"

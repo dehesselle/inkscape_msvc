@@ -1,0 +1,21 @@
+{
+  "name": "webp-pixbuf-loader",
+  "version": "0.2.7",
+  "description": "WebP loader for gdk-pixbuf, installed into lib/gdk-pixbuf-2.0 below the package. inkscape_msvc port, not in upstream vcpkg.",
+  "homepage": "https://github.com/aruiz/webp-pixbuf-loader",
+  "license": "LGPL-2.0-or-later",
+  "dependencies": [
+    "gdk-pixbuf",
+    "glib",
+    {
+      "name": "libwebp",
+      "features": [
+        "libwebpmux"
+      ]
+    },
+    {
+      "name": "vcpkg-tool-meson",
+      "host": true
+    }
+  ]
+}

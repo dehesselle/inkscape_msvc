@@ -8,7 +8,9 @@
     its build logs are copied from vcpkg's buildtrees to <LogDir>\buildtrees.
 
 .PARAMETER Features
-    Manifest features to enable in addition to the core dependencies.
+    The optional features of the manifest to install in addition to the core
+    dependencies (scripts\Features.ps1): feature names, "all" (the default)
+    or "core" (none).
 
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-deps.ps1
@@ -16,7 +18,7 @@
 [CmdletBinding()]
 param(
     [string]$Triplet = 'x64-windows',
-    [string[]]$Features = @(),
+    [string[]]$Features = @('all'),
     [string]$InstallRoot,
     [string]$LogDir,
     [string]$VcpkgRoot = $(if ($env:VCPKG_ROOT) { $env:VCPKG_ROOT } else { 'C:\vcpkg' })
@@ -27,6 +29,8 @@ $repo = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 if (-not $InstallRoot) { $InstallRoot = Join-Path $repo 'vcpkg_installed' }
 if (-not $LogDir) { $LogDir = Join-Path $repo ('logs\deps-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
 New-Item -ItemType Directory -Force $LogDir | Out-Null
+. (Join-Path $repo 'scripts\Features.ps1')
+$Features = Resolve-Features $repo $Features
 
 $vcpkg = Join-Path $VcpkgRoot 'vcpkg.exe'
 if (-not (Test-Path $vcpkg)) { throw "vcpkg not found at $vcpkg; run scripts\bootstrap.ps1 first." }

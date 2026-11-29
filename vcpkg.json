@@ -104,5 +104,93 @@
     "potrace",
     "tiff",
     "zlib"
-  ]
+  ],
+  "features": {
+    "pdf": {
+      "description": "PDF import (poppler) and export (CapyPDF, Inkscape's internal copy)",
+      "$inkscape-options": [
+        "WITH_POPPLER",
+        "ENABLE_POPPLER_CAIRO",
+        "WITH_CAPYPDF"
+      ],
+      "dependencies": [
+        {
+          "name": "poppler",
+          "features": [
+            "cairo",
+            "cms",
+            "glib",
+            "private-api"
+          ]
+        }
+      ]
+    },
+    "librevenge": {
+      "description": "Import of WordPerfect Graphics, Visio and CorelDRAW files (libwpg, libvisio, libcdr)",
+      "$inkscape-options": [
+        "WITH_LIBWPG",
+        "WITH_LIBVISIO",
+        "WITH_LIBCDR"
+      ],
+      "dependencies": [
+        "libcdr",
+        "librevenge",
+        "libvisio",
+        "libwpg"
+      ]
+    },
+    "raster": {
+      "description": "Raster extensions and image import resolution (GraphicsMagick)",
+      "$inkscape-options": [
+        "WITH_GRAPHICS_MAGICK"
+      ],
+      "dependencies": [
+        "graphicsmagick"
+      ]
+    },
+    "gtksourceview": {
+      "description": "Syntax highlighting in the XML editor and other text views (GtkSourceView 5)",
+      "$inkscape-options": [
+        "WITH_GSOURCEVIEW"
+      ],
+      "dependencies": [
+        "gtksourceview5"
+      ]
+    },
+    "pixbuf-loaders": {
+      "description": "Import of WebP, HEIF/AVIF and JPEG XL images, and SVG-in-OpenType glyphs (gdk-pixbuf loaders; no Inkscape option)",
+      "dependencies": [
+        {
+          "name": "libheif",
+          "features": [
+            "gdk-pixbuf"
+          ]
+        },
+        {
+          "name": "libjxl",
+          "features": [
+            "gdk-pixbuf"
+          ]
+        },
+        "librsvg",
+        "webp-pixbuf-loader"
+      ]
+    },
+    "nls": {
+      "description": "Translations of the user interface (gettext's msgfmt compiles them)",
+      "$inkscape-options": [
+        "WITH_NLS"
+      ],
+      "dependencies": [
+        {
+          "name": "gettext",
+          "host": true,
+          "default-features": false,
+          "features": [
+            "tools"
+          ]
+        }
+      ]
+    }
+  }
 }

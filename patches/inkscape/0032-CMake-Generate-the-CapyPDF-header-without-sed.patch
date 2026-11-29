@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sun, 29 Nov 2026 18:13:46 +0100
+Subject: [PATCH 32/36] CMake: Generate the CapyPDF header without sed
+
+The internal copy of CapyPDF made capypdf.h from Meson's template with
+sed in a custom target. A Windows build environment such as Visual
+Studio's has no sed, so the build failed with WITH_CAPYPDF. The custom
+target was also always out of date, so every build rewrote the header
+and recompiled everything that includes it.
+
+Make the header with CMake at configure time instead, rewrite it only
+when its content changes, and fail if the template gains a
+#mesondefine that isn't set.
+---
+ src/3rdparty/CMakeLists.txt | 34 ++++++++++++++++++++--------------
+ 1 file changed, 20 insertions(+), 14 deletions(-)
+
+diff --git a/src/3rdparty/CMakeLists.txt b/src/3rdparty/CMakeLists.txt
+index 9855d492b56722530dbebefbf5f12956a7a061b5..86368d32277c3d7966f51bf1ad73e2456988a41d 100644
+--- a/src/3rdparty/CMakeLists.txt
++++ b/src/3rdparty/CMakeLists.txt
+@@ -66,20 +66,26 @@ if(WITH_CAPYPDF AND WITH_INTERNAL_CAPYPDF)
+     set(CAPYPDF_VERSION_MINOR 21)
+     set(CAPYPDF_VERSION_MICRO 0)
+ 
+-    string(CONCAT CAPYPDF_HEADER_REGEX
+-        "s/^#mesondefine CAPYPDF_VERSION_STR$$/#define CAPYPDF_VERSION_STR \\\"${CAPYPDF_VERSION_MAJOR}.${CAPYPDF_VERSION_MINOR}.${CAPYPDF_VERSION_MICRO}\\\"/;"
+-        "s/^#mesondefine CAPYPDF_VERSION_MAJOR$$/#define CAPYPDF_VERSION_MAJOR ${CAPYPDF_VERSION_MAJOR}/;"
+-        "s/^#mesondefine CAPYPDF_VERSION_MINOR$$/#define CAPYPDF_VERSION_MINOR ${CAPYPDF_VERSION_MINOR}/;"
+-        "s/^#mesondefine CAPYPDF_VERSION_MICRO$$/#define CAPYPDF_VERSION_MICRO ${CAPYPDF_VERSION_MICRO}/;"
+-        "s/^#mesondefine CAPYPDF_STATIC$$/#define CAPYPDF_STATIC 1/"
+-    )
+-
+-    add_custom_target(capypdf_HEADER
+-        COMMAND sed "'${CAPYPDF_HEADER_REGEX}'" "${CMAKE_CURRENT_SOURCE_DIR}/capypdf/include/capypdf.h.in" > "${CMAKE_CURRENT_BINARY_DIR}/capypdf.h"
+-        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/capypdf/include/capypdf.h.in"
+-    )
+-
+-    add_dependencies(capypdf_LIB capypdf_HEADER)
++    # Generate capypdf.h from Meson's template at configure time, with CMake
++    # alone (no sed on every platform), and rewrite it only when it changes.
++    set(CAPYPDF_HEADER_IN "${CMAKE_CURRENT_SOURCE_DIR}/capypdf/include/capypdf.h.in")
++    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CAPYPDF_HEADER_IN}")
++    file(READ "${CAPYPDF_HEADER_IN}" CAPYPDF_HEADER)
++    foreach(CAPYPDF_DEFINE IN ITEMS
++            "CAPYPDF_VERSION_STR \"${CAPYPDF_VERSION_MAJOR}.${CAPYPDF_VERSION_MINOR}.${CAPYPDF_VERSION_MICRO}\""
++            "CAPYPDF_VERSION_MAJOR ${CAPYPDF_VERSION_MAJOR}"
++            "CAPYPDF_VERSION_MINOR ${CAPYPDF_VERSION_MINOR}"
++            "CAPYPDF_VERSION_MICRO ${CAPYPDF_VERSION_MICRO}"
++            "CAPYPDF_STATIC 1")
++        string(REGEX MATCH "^[A-Z_]+" CAPYPDF_DEFINE_NAME "${CAPYPDF_DEFINE}")
++        string(REGEX REPLACE "(^|\n)#mesondefine ${CAPYPDF_DEFINE_NAME}(\r?\n)" "\\1#define ${CAPYPDF_DEFINE}\\2"
++            CAPYPDF_HEADER "${CAPYPDF_HEADER}")
++    endforeach()
++    if(CAPYPDF_HEADER MATCHES "#mesondefine")
++        message(FATAL_ERROR "${CAPYPDF_HEADER_IN} has a #mesondefine that src/3rdparty/CMakeLists.txt doesn't set")
++    endif()
++    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/capypdf.h.tmp" "${CAPYPDF_HEADER}")
++    configure_file("${CMAKE_CURRENT_BINARY_DIR}/capypdf.h.tmp" "${CMAKE_CURRENT_BINARY_DIR}/capypdf.h" COPYONLY)
+ 
+     target_include_directories(capypdf_LIB
+         PRIVATE

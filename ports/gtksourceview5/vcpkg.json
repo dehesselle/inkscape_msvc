@@ -1,0 +1,32 @@
+{
+  "name": "gtksourceview5",
+  "version": "5.22.0",
+  "description": "GtkSourceView 5: text widget with syntax highlighting for GTK 4. inkscape_msvc port, not in upstream vcpkg.",
+  "homepage": "https://gitlab.gnome.org/GNOME/gtksourceview",
+  "license": "LGPL-2.1-or-later",
+  "supports": "!uwp",
+  "dependencies": [
+    "fribidi",
+    {
+      "name": "gettext",
+      "host": true,
+      "default-features": false,
+      "features": [
+        "tools"
+      ]
+    },
+    "gettext-libintl",
+    "glib",
+    {
+      "name": "glib",
+      "host": true
+    },
+    "gtk",
+    "libxml2",
+    "pcre2",
+    {
+      "name": "vcpkg-tool-meson",
+      "host": true
+    }
+  ]
+}

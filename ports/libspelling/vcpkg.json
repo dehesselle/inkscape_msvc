@@ -1,0 +1,32 @@
+{
+  "name": "libspelling",
+  "version": "0.4.9",
+  "description": "libspelling: spell checking for GTK 4 text widgets, with the enchant backend. inkscape_msvc port, not in upstream vcpkg.",
+  "homepage": "https://gitlab.gnome.org/GNOME/libspelling",
+  "license": "LGPL-2.1-or-later",
+  "supports": "!uwp",
+  "dependencies": [
+    "enchant",
+    {
+      "name": "gettext",
+      "host": true,
+      "default-features": false,
+      "features": [
+        "tools"
+      ]
+    },
+    "gettext-libintl",
+    "glib",
+    {
+      "name": "glib",
+      "host": true
+    },
+    "gtk",
+    "gtksourceview5",
+    "icu",
+    {
+      "name": "vcpkg-tool-meson",
+      "host": true
+    }
+  ]
+}

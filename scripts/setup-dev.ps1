@@ -13,7 +13,9 @@
        clone in -VcpkgRoot on the first configure (about an hour).
     3. Prepares the Inkscape checkout (scripts\prepare-inkscape.ps1): the
        pinned commit with the MSVC patch series, on branch msvc.
-    4. Writes CMakeUserPresets.json (scripts\write-presets.ps1).
+    4. Writes CMakeUserPresets.json (scripts\write-presets.ps1). -Features
+       selects the optional features (vcpkg.json): by default every feature
+       when building from source, and the devlibs' features with -Devlibs.
 
     Then open the checkout in Visual Studio (File > Open > Folder), pick a
     preset (msvc-debug, msvc-relwithdebinfo, or msvc-vs for a solution),
@@ -31,7 +33,8 @@ param(
     [string]$InkscapeDir,
     [string]$Devlibs,
     [string]$DevlibsDir,
-    [string]$VcpkgRoot = $(if ($env:VCPKG_ROOT) { $env:VCPKG_ROOT } else { 'C:\vcpkg' })
+    [string]$VcpkgRoot = $(if ($env:VCPKG_ROOT) { $env:VCPKG_ROOT } else { 'C:\vcpkg' }),
+    [string[]]$Features
 )
 
 $ErrorActionPreference = 'Stop'
@@ -121,6 +124,7 @@ Write-Step "Inkscape in $InkscapeDir"
 Write-Step 'CMakeUserPresets.json'
 $presetArgs = @{ InkscapeDir = $InkscapeDir; VcpkgRoot = $VcpkgRoot }
 if ($devlibsRoot) { $presetArgs.Devlibs = $devlibsRoot }
+if ($PSBoundParameters.ContainsKey('Features')) { $presetArgs.Features = $Features }
 & (Join-Path $repo 'scripts\write-presets.ps1') @presetArgs
 
 # The startup items "Inkscape" and "Inkview" for Visual Studio's Open Folder

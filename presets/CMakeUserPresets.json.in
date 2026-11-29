@@ -15,18 +15,11 @@
         "VCPKG_INSTALLED_DIR": "@INSTALLED_DIR@",
         "VCPKG_TARGET_TRIPLET": "x64-windows",
         "PKG_CONFIG_EXECUTABLE": "@INSTALLED_DIR@/x64-windows/tools/pkgconf/pkgconf.exe",
-        "WITH_CAPYPDF": "OFF",
+        "VCPKG_MANIFEST_FEATURES": "@MANIFEST_FEATURES@",
+@FEATURE_OPTIONS@
         "WITH_GNU_READLINE": "OFF",
-        "WITH_GRAPHICS_MAGICK": "OFF",
-        "WITH_GSOURCEVIEW": "OFF",
         "WITH_IMAGE_MAGICK": "OFF",
-        "WITH_LIBCDR": "OFF",
-        "WITH_LIBSPELLING": "OFF",
-        "WITH_LIBVISIO": "OFF",
-        "WITH_LIBWPG": "OFF",
-        "WITH_NLS": "OFF",
-        "WITH_POPPLER": "OFF",
-        "ENABLE_POPPLER_CAIRO": "OFF"
+        "WITH_LIBSPELLING": "OFF"
       },
       "vendor": {
         "microsoft.com/VisualStudioSettings/CMake/1.0": { "hostOS": [ "Windows" ] }

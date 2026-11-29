@@ -23,6 +23,11 @@
     Use the dependencies of an unpacked devlibs archive instead of building
     them from source (see scripts\write-presets.ps1).
 
+.PARAMETER Features
+    The optional features (scripts\Features.ps1, scripts\write-presets.ps1):
+    by default every feature from source, and the devlibs' features with
+    -Devlibs.
+
 .PARAMETER Install
     Run "cmake --install" (after the build, with -Build) into Inkscape's
     default prefix, build\<Preset>\inkscape; msvc-vs installs into
@@ -44,7 +49,8 @@ param(
     [int]$Jobs = 0,
     [switch]$KeepGoing,
     [switch]$Install,
-    [string]$Devlibs
+    [string]$Devlibs,
+    [string[]]$Features
 )
 
 $ErrorActionPreference = 'Stop'
@@ -57,6 +63,7 @@ New-Item -ItemType Directory -Force $LogDir | Out-Null
 Enter-InkscapeVsDevShell
 $presetArgs = @{ InkscapeDir = $InkscapeDir }
 if ($Devlibs) { $presetArgs.Devlibs = $Devlibs }
+if ($PSBoundParameters.ContainsKey('Features')) { $presetArgs.Features = $Features }
 & (Join-Path $repo 'scripts\write-presets.ps1') @presetArgs
 
 # Runs a native command with its output (stdout and stderr) shown and logged.

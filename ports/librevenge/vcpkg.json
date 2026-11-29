@@ -1,0 +1,17 @@
+{
+  "name": "librevenge",
+  "version": "0.0.5",
+  "description": "librevenge: base library of the document import filters of the Document Liberation Project (librevenge, librevenge-generators, librevenge-stream). inkscape_msvc port, not in upstream vcpkg: builds with its own CMakeLists.txt instead of autotools.",
+  "homepage": "https://sourceforge.net/p/libwpd/wiki/librevenge/",
+  "license": "MPL-2.0 OR LGPL-2.1-or-later",
+  "dependencies": [
+    "boost-algorithm",
+    "boost-serialization",
+    "boost-spirit",
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    },
+    "zlib"
+  ]
+}

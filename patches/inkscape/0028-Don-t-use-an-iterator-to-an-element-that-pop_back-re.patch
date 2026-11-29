@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sun, 29 Nov 2026 12:44:47 +0100
-Subject: [PATCH 28/31] Don't use an iterator to an element that pop_back()
+Subject: [PATCH 28/36] Don't use an iterator to an element that pop_back()
  removed
 
 SPItem::invoke_hide() and DrawingPattern remove a vector element inside

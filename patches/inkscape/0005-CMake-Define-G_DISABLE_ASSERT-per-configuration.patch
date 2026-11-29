@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sat, 28 Nov 2026 21:21:26 +0100
-Subject: [PATCH 05/31] CMake: Define G_DISABLE_ASSERT per configuration
+Subject: [PATCH 05/36] CMake: Define G_DISABLE_ASSERT per configuration
 
 G_DISABLE_ASSERT was derived from CMAKE_BUILD_TYPE, which multi-config
 generators such as Visual Studio ignore; use a generator expression

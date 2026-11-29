@@ -1,0 +1,271 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sun, 29 Nov 2026 19:09:13 +0100
+Subject: [PATCH 36/36] CMake: Give vcpkg builds the runtime data of optional
+ features
+
+The optional features need files at run time that no executable links
+and that the build tree and the install prefix of a vcpkg build didn't
+have:
+
+- gdk-pixbuf loader modules (lib/gdk-pixbuf-2.0/<version>/loaders),
+  the DLLs they load, and their loaders.cache, with paths relative to
+  the prefix, which vcpkg's relocatable gdk-pixbuf resolves against the
+  prefix of its DLL (VcpkgPixbufLoaders.cmake);
+- GtkSourceView's data files (share/gtksourceview-5), as MinGW builds
+  install them;
+- enchant's providers (lib/enchant-2), in the configuration's variant;
+- the translations: the libraries' for Inkscape's languages, as
+  InstallMSYS2.cmake installs them, and in the build tree also
+  Inkscape's own (VcpkgBuildTreeLocale.cmake).
+
+Install them with the other vcpkg runtime files and add them to the
+build tree, so that it keeps running like an install prefix.
+---
+ CMakeScripts/InstallVcpkg.cmake         | 52 ++++++++++++++++-
+ CMakeScripts/VcpkgBuildTree.cmake       | 39 +++++++++++++
+ CMakeScripts/VcpkgBuildTreeLocale.cmake | 26 +++++++++
+ CMakeScripts/VcpkgPixbufLoaders.cmake   | 78 +++++++++++++++++++++++++
+ 4 files changed, 194 insertions(+), 1 deletion(-)
+ create mode 100644 CMakeScripts/VcpkgBuildTreeLocale.cmake
+ create mode 100644 CMakeScripts/VcpkgPixbufLoaders.cmake
+
+diff --git a/CMakeScripts/InstallVcpkg.cmake b/CMakeScripts/InstallVcpkg.cmake
+index 86cbb89f61518aa1d91a253610945ccf2584ea27..385354a2468a2b5f0ec33dd0fe84dd42cc93b7ec 100644
+--- a/CMakeScripts/InstallVcpkg.cmake
++++ b/CMakeScripts/InstallVcpkg.cmake
+@@ -7,7 +7,10 @@
+ #   bin/        Inkscape, its DLLs and the DLLs it depends on (including the
+ #               C++ runtime), GLib's helpers
+ #   etc/fonts/  fontconfig's configuration (found relative to its DLL)
+-#   share/      Inkscape's data and the compiled GSettings schemas
++#   lib/        modules of optional features (gdk-pixbuf loaders with their
++#               loaders.cache, enchant's providers)
++#   share/      Inkscape's data, the compiled GSettings schemas, and the data
++#               of optional features (GtkSourceView, translations)
+ # -----------------------------------------------------------------------------
+ 
+ set(_vcpkg_prefix "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
+@@ -56,3 +59,50 @@ install(CODE "
+ # fontconfig reads ..\etc\fonts relative to its DLL.
+ install(DIRECTORY "${_vcpkg_prefix}/etc/fonts"
+     DESTINATION etc)
++
++# The runtime data of optional features.
++if(WITH_GSOURCEVIEW)
++    # GtkSourceView's data files (fonts, language schemas; the language
++    # definitions and styles are resources in its DLL), as MinGW installs them.
++    install(DIRECTORY "${_vcpkg_prefix}/share/gtksourceview-5"
++        DESTINATION ${SHARE_INSTALL})
++endif()
++if(WITH_LIBSPELLING)
++    # enchant loads its providers from lib/enchant-2 below its prefix.
++    install(DIRECTORY "${_vcpkg_variant}/lib/enchant-2"
++        DESTINATION lib
++        FILES_MATCHING PATTERN "*.dll")
++endif()
++if(ENABLE_NLS)
++    # The libraries' translations for Inkscape's languages, as
++    # InstallMSYS2.cmake installs them.
++    get_inkscape_languages()
++    foreach(language_code ${INKSCAPE_LANGUAGE_CODES})
++        string(MAKE_C_IDENTIFIER "${language_code}" language_code_escaped)
++        install(DIRECTORY "${_vcpkg_prefix}/share/locale/${language_code}"
++            DESTINATION share/locale
++            COMPONENT translations.${language_code_escaped}
++            OPTIONAL
++            FILES_MATCHING
++            PATTERN "*glib20.mo"
++            PATTERN "*gtk40.mo"
++            PATTERN "*gtksourceview-5.mo"
++            PATTERN "*libspelling-1.mo")
++    endforeach()
++endif()
++
++# gdk-pixbuf loader modules from vcpkg (librsvg, webp-pixbuf-loader, ...),
++# the DLLs they load and their loaders.cache; see VcpkgPixbufLoaders.cmake.
++# Without loaders in vcpkg's tree, the script does nothing.
++get_filename_component(_msvc_bin "${CMAKE_LINKER}" DIRECTORY)
++find_program(VCPKG_DUMPBIN dumpbin HINTS "${_msvc_bin}" REQUIRED)
++install(CODE "
++    execute_process(
++        COMMAND \"${CMAKE_COMMAND}\" \"-DPREFIX=\${CMAKE_INSTALL_PREFIX}\"
++                \"-DVARIANT=${_vcpkg_variant}\" \"-DRELEASE=${_vcpkg_prefix}\"
++                \"-DDUMPBIN=${VCPKG_DUMPBIN}\"
++                -P \"${CMAKE_SOURCE_DIR}/CMakeScripts/VcpkgPixbufLoaders.cmake\"
++        RESULT_VARIABLE _result)
++    if(NOT _result EQUAL 0)
++        message(FATAL_ERROR \"VcpkgPixbufLoaders.cmake failed: \${_result}\")
++    endif()")
+diff --git a/CMakeScripts/VcpkgBuildTree.cmake b/CMakeScripts/VcpkgBuildTree.cmake
+index dcb9b391f0a503a5a6795f2a1f1936350f4a7d5a..2d3ebd7841e872efa3b07f5964282180cd4dd96f 100644
+--- a/CMakeScripts/VcpkgBuildTree.cmake
++++ b/CMakeScripts/VcpkgBuildTree.cmake
+@@ -16,6 +16,10 @@
+ #   share/inkscape          a junction to the source tree's share/, found by
+ #                           Inkscape relative to its executable
+ #                           (get_inkscape_datadir())
++# and the runtime data of optional features: gdk-pixbuf loader modules
++# (lib/gdk-pixbuf-2.0) with the DLLs they load, GtkSourceView's data files
++# (share/gtksourceview-5), enchant's providers (lib/enchant-2) and
++# the translations (share/locale).
+ # bin/ is the runtime output directory; with a multi-configuration generator
+ # it may name the configuration ($<CONFIG>/bin), so the tree is the parent of
+ # the executables' folder.
+@@ -56,5 +60,40 @@ add_custom_target(vcpkg_build_tree
+ # only the startup project and what it depends on) sets up the tree.
+ add_dependencies(inkscape_base vcpkg_build_tree)
+ 
++# The runtime data of optional features, as InstallVcpkg.cmake installs it.
++if(WITH_GSOURCEVIEW)
++    # GtkSourceView's data files (fonts, language schemas; the language
++    # definitions and styles are resources in its DLL), as MinGW installs them.
++    add_custom_command(TARGET vcpkg_build_tree POST_BUILD
++        COMMAND "${CMAKE_COMMAND}" -E ${_copy_directory}
++                "${_vcpkg_prefix}/share/gtksourceview-5" "${_tree}/share/gtksourceview-5"
++        VERBATIM)
++endif()
++if(WITH_LIBSPELLING)
++    # enchant loads its providers from lib/enchant-2 below its prefix; they
++    # link GLib, so they come in the variant of the configuration.
++    add_custom_command(TARGET vcpkg_build_tree POST_BUILD
++        COMMAND "${CMAKE_COMMAND}" -E ${_copy_directory}
++                "${_vcpkg_variant}/lib/enchant-2" "${_tree}/lib/enchant-2"
++        VERBATIM)
++endif()
++# gdk-pixbuf loader modules, the DLLs they load and their loaders.cache; see
++# VcpkgPixbufLoaders.cmake (VCPKG_DUMPBIN comes from InstallVcpkg.cmake).
++add_custom_command(TARGET vcpkg_build_tree POST_BUILD
++    COMMAND "${CMAKE_COMMAND}" "-DPREFIX=${_tree}" "-DVARIANT=${_vcpkg_variant}"
++            "-DRELEASE=${_vcpkg_prefix}" "-DDUMPBIN=${VCPKG_DUMPBIN}"
++            -P "${CMAKE_SOURCE_DIR}/CMakeScripts/VcpkgPixbufLoaders.cmake"
++    VERBATIM)
++if(ENABLE_NLS)
++    # Inkscape's translations (po/) and those of the libraries; see
++    # VcpkgBuildTreeLocale.cmake.
++    add_custom_command(TARGET vcpkg_build_tree POST_BUILD
++        COMMAND "${CMAKE_COMMAND}" "-DPO=${CMAKE_BINARY_DIR}/po"
++                "-DVCPKG_LOCALE=${_vcpkg_prefix}/share/locale" "-DTO=${_tree}/share/locale"
++                -P "${CMAKE_SOURCE_DIR}/CMakeScripts/VcpkgBuildTreeLocale.cmake"
++        VERBATIM)
++    add_dependencies(vcpkg_build_tree pofiles)
++endif()
++
+ # F5 in the generated Visual Studio solution starts Inkscape.
+ set_property(DIRECTORY "${CMAKE_SOURCE_DIR}" PROPERTY VS_STARTUP_PROJECT inkscape)
+diff --git a/CMakeScripts/VcpkgBuildTreeLocale.cmake b/CMakeScripts/VcpkgBuildTreeLocale.cmake
+new file mode 100644
+index 0000000000000000000000000000000000000000..3c8f00ad5a74fd1c2fe1586ac97475eb4c426c2b
+--- /dev/null
++++ b/CMakeScripts/VcpkgBuildTreeLocale.cmake
+@@ -0,0 +1,26 @@
++# SPDX-License-Identifier: GPL-2.0-or-later
++# -----------------------------------------------------------------------------
++# cmake -DPO=<po build folder> -DVCPKG_LOCALE=<vcpkg share/locale>
++#       -DTO=<build tree share/locale> -P VcpkgBuildTreeLocale.cmake
++#
++# Puts the translations into the build tree (VcpkgBuildTree.cmake), where an
++# install has them: Inkscape's own (the .gmo files of po/, as inkscape.mo),
++# and for each of its languages those of the libraries that InstallVcpkg.cmake
++# installs. Files are only rewritten when they change.
++# -----------------------------------------------------------------------------
++
++set(_domains glib20 gtk40 gtksourceview-5 libspelling-1)
++
++file(GLOB _gmos "${PO}/*.gmo")
++foreach(_gmo IN LISTS _gmos)
++    get_filename_component(_language "${_gmo}" NAME_WE)
++    set(_dir "${TO}/${_language}/LC_MESSAGES")
++    file(MAKE_DIRECTORY "${_dir}")
++    file(COPY_FILE "${_gmo}" "${_dir}/inkscape.mo" ONLY_IF_DIFFERENT)
++    foreach(_domain IN LISTS _domains)
++        set(_mo "${VCPKG_LOCALE}/${_language}/LC_MESSAGES/${_domain}.mo")
++        if(EXISTS "${_mo}")
++            file(COPY_FILE "${_mo}" "${_dir}/${_domain}.mo" ONLY_IF_DIFFERENT)
++        endif()
++    endforeach()
++endforeach()
+diff --git a/CMakeScripts/VcpkgPixbufLoaders.cmake b/CMakeScripts/VcpkgPixbufLoaders.cmake
+new file mode 100644
+index 0000000000000000000000000000000000000000..ef0241532a6ac84f711aab69c9b7cf6acd192794
+--- /dev/null
++++ b/CMakeScripts/VcpkgPixbufLoaders.cmake
+@@ -0,0 +1,78 @@
++# SPDX-License-Identifier: GPL-2.0-or-later
++# -----------------------------------------------------------------------------
++# cmake -DPREFIX=<build tree or install prefix>
++#       -DVARIANT=<vcpkg prefix of the configuration's variant>
++#       -DRELEASE=<vcpkg prefix of the release variant>
++#       -DDUMPBIN=<dumpbin.exe> -P VcpkgPixbufLoaders.cmake
++#
++# Adds vcpkg's gdk-pixbuf loader modules (lib/gdk-pixbuf-2.0/<version>/loaders,
++# installed by ports such as librsvg or webp-pixbuf-loader) to a prefix:
++#   - the loaders of the variant, and the DLLs they load into bin/ (no
++#     executable links them, so vcpkg's toolchain doesn't copy them);
++#   - loaders.cache, with paths relative to the prefix
++#     (lib/gdk-pixbuf-2.0/<version>/loaders/<loader>.dll), which vcpkg's
++#     relocatable gdk-pixbuf resolves against the prefix of its DLL. It is
++#     made from the release loaders and serves both variants (the loaders have
++#     the same names).
++# Files are only rewritten when they change. Without loaders, nothing is done.
++# -----------------------------------------------------------------------------
++
++file(GLOB _version_dirs LIST_DIRECTORIES true "${VARIANT}/lib/gdk-pixbuf-2.0/*")
++foreach(_dir IN LISTS _version_dirs)
++    if(IS_DIRECTORY "${_dir}/loaders")
++        get_filename_component(_version "${_dir}" NAME)
++    endif()
++endforeach()
++if(NOT _version)
++    return()
++endif()
++set(_relative "lib/gdk-pixbuf-2.0/${_version}/loaders")
++file(GLOB _loaders "${VARIANT}/${_relative}/*.dll")
++if(NOT _loaders)
++    return()
++endif()
++
++# The loaders.
++file(MAKE_DIRECTORY "${PREFIX}/${_relative}")
++foreach(_loader IN LISTS _loaders)
++    get_filename_component(_name "${_loader}" NAME)
++    file(COPY_FILE "${_loader}" "${PREFIX}/${_relative}/${_name}" ONLY_IF_DIFFERENT)
++endforeach()
++
++# The DLLs they load, from vcpkg's bin/ of the variant.
++set(CMAKE_GET_RUNTIME_DEPENDENCIES_PLATFORM "windows+pe")
++set(CMAKE_GET_RUNTIME_DEPENDENCIES_TOOL "dumpbin")
++set(CMAKE_GET_RUNTIME_DEPENDENCIES_COMMAND "${DUMPBIN}")
++file(GET_RUNTIME_DEPENDENCIES
++    MODULES ${_loaders}
++    RESOLVED_DEPENDENCIES_VAR _dlls
++    UNRESOLVED_DEPENDENCIES_VAR _unresolved
++    DIRECTORIES "${VARIANT}/bin"
++    PRE_EXCLUDE_REGEXES "^api-ms-" "^ext-ms-" "^(msvcp|vcruntime|concrt|vccorlib|ucrtbase)"
++    POST_EXCLUDE_REGEXES "[/\\\\][Ss]ystem32[/\\\\]")
++if(_unresolved)
++    message(WARNING "gdk-pixbuf loaders: unresolved DLLs ${_unresolved}")
++endif()
++file(MAKE_DIRECTORY "${PREFIX}/bin")
++foreach(_dll IN LISTS _dlls)
++    get_filename_component(_name "${_dll}" NAME)
++    file(COPY_FILE "${_dll}" "${PREFIX}/bin/${_name}" ONLY_IF_DIFFERENT)
++endforeach()
++
++# loaders.cache. The query tool loads each loader, which needs the DLLs of
++# vcpkg's release bin/ on PATH.
++file(GLOB _release_loaders "${RELEASE}/${_relative}/*.dll")
++set(ENV{PATH} "${RELEASE}/bin;$ENV{PATH}")
++execute_process(COMMAND "${RELEASE}/tools/gdk-pixbuf/gdk-pixbuf-query-loaders.exe" ${_release_loaders}
++    OUTPUT_VARIABLE _cache
++    RESULT_VARIABLE _result)
++if(NOT _result EQUAL 0)
++    message(FATAL_ERROR "gdk-pixbuf-query-loaders failed: ${_result}")
++endif()
++# The first line of each entry is the quoted module path.
++string(REGEX REPLACE "\"[^\"\n]*[/\\\\]([^\"/\\\\\n]+\\.dll)\""
++    "\"${_relative}/\\1\"" _cache "${_cache}")
++set(_cache_file "${PREFIX}/lib/gdk-pixbuf-2.0/${_version}/loaders.cache")
++file(WRITE "${_cache_file}.tmp" "${_cache}")
++file(COPY_FILE "${_cache_file}.tmp" "${_cache_file}" ONLY_IF_DIFFERENT)
++file(REMOVE "${_cache_file}.tmp")
