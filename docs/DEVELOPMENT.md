@@ -29,7 +29,7 @@ It sets these machine environment variables:
 | `VCPKG_BINARY_SOURCES` | `clear;files,C:\vcpkg-cache,readwrite` |
 | `VCPKG_VISUAL_STUDIO_PATH` | the Build Tools installation (or a Visual Studio of the same version, see below), so vcpkg ignores the newer Community toolset |
 
-It also enables long paths and adds Defender exclusions for the build folders. With `-AutologonPasswordFile <file>` it configures autologon, so GUI programs can be started in an interactive desktop session for screenshots. A second run reports `Changes: none`.
+It also enables long paths and adds Defender exclusions for the build folders. `-NoTestTools` skips ImageMagick and the debuggers, which only the tests and crash traces need (the CI's devlibs job uses it). With `-AutologonPasswordFile <file>` it configures autologon, so GUI programs can be started in an interactive desktop session for screenshots. A second run reports `Changes: none`.
 
 The compiler hash in vcpkg's cache keys depends on the compiler binary, not its install path: a box with the same Build Tools version gets cache hits from another box's cache.
 
@@ -69,10 +69,10 @@ Prepare a checkout (clone if needed, apply the series, branch `msvc`) and config
 
 ```powershell
 scripts\prepare-inkscape.ps1 -InkscapeDir C:\work\inkscape
-scripts\build-inkscape.ps1 -InkscapeDir C:\work\inkscape -Preset msvc-relwithdebinfo [-Build [-KeepGoing]] [-Install] [-Fresh] [-Devlibs <dir>]
+scripts\build-inkscape.ps1 -InkscapeDir C:\work\inkscape -Preset msvc-relwithdebinfo [-Build [-KeepGoing]] [-Install] [-Fresh] [-Devlibs <dir>] [-CMakeArguments <arg>,...]
 ```
 
-[scripts/build-inkscape.ps1](../scripts/build-inkscape.ps1) enters the MSVC developer environment, regenerates `CMakeUserPresets.json` ([scripts/write-presets.ps1](../scripts/write-presets.ps1)) and runs `cmake --preset`; with `-Build` also `cmake --build` (`-KeepGoing`: Ninja continues after errors, to collect all compile errors in one run; `-Configuration Debug` for `msvc-vs`), and with `-Install` also `cmake --install` into `build\<preset>\inkscape` (`msvc-vs`: `build\msvc-vs\inkscape-<configuration>`). The install prefix is self-contained: the dependency DLLs, GLib's helpers, compiled GSettings schemas and fontconfig's `etc\fonts` come from vcpkg (see [DESIGN.md](DESIGN.md)). The build tree has the same layout and runs as it is: `build\<preset>\bin\inkscape.exe`, for `msvc-vs` `build\msvc-vs\<configuration>\bin\inkscape.exe`. Logs go to `logs\inkscape-<preset>\` (or `-LogDir`). Presets: `msvc-debug` and `msvc-relwithdebinfo` (Ninja), `msvc-vs` (Visual Studio solution with Debug and RelWithDebInfo; on build machines it uses the pinned Build Tools through `CMAKE_GENERATOR_INSTANCE`). `-Devlibs` builds against an unpacked devlibs archive instead of `vcpkg_installed\`.
+[scripts/build-inkscape.ps1](../scripts/build-inkscape.ps1) enters the MSVC developer environment, regenerates `CMakeUserPresets.json` ([scripts/write-presets.ps1](../scripts/write-presets.ps1)) and runs `cmake --preset`; with `-Build` also `cmake --build` (`-KeepGoing`: Ninja continues after errors, to collect all compile errors in one run; `-Configuration Debug` for `msvc-vs`), and with `-Install` also `cmake --install` into `build\<preset>\inkscape` (`msvc-vs`: `build\msvc-vs\inkscape-<configuration>`). The install prefix is self-contained: the dependency DLLs, GLib's helpers, compiled GSettings schemas and fontconfig's `etc\fonts` come from vcpkg (see [DESIGN.md](DESIGN.md)). The build tree has the same layout and runs as it is: `build\<preset>\bin\inkscape.exe`, for `msvc-vs` `build\msvc-vs\<configuration>\bin\inkscape.exe`. Logs go to `logs\inkscape-<preset>\` (or `-LogDir`). Presets: `msvc-debug` and `msvc-relwithdebinfo` (Ninja), `msvc-vs` (Visual Studio solution with Debug and RelWithDebInfo; on build machines it uses the pinned Build Tools through `CMAKE_GENERATOR_INSTANCE`). `-Devlibs` builds against an unpacked devlibs archive instead of `vcpkg_installed\`. `-CMakeArguments` appends arguments to `cmake --preset`, such as cache variables; pass it with `&` from PowerShell, since `powershell -File` can't pass a list.
 
 To change a patch, edit the maintainer working copy `work\inkscape` (gitignored), on branch `msvc` in the superproject and in each submodule you change:
 
@@ -120,6 +120,28 @@ We build on Exoscale Windows devboxes and edit code locally. Our private justfil
 | `just bootstrap <alias>` | copy `bootstrap.ps1` to the box and run it |
 | `just sync <alias>` | copy the committed `HEAD` of this repo to `C:\work\inkscape_msvc` on the box |
 | `just run <alias> <command>` | run a PowerShell command in `C:\work\inkscape_msvc` on the box |
+
+## Continuous integration
+
+[.github/workflows/ci.yml](../.github/workflows/ci.yml) runs on GitHub's standard `windows-2022` runners (4 vCPUs) for pushes to `main`, pull requests, tags `v*` and manual runs. Changes to `docs/` and Markdown files alone don't start it. It has three jobs:
+
+1. **devlibs** builds the dependencies with all features and exports them (`export-devlibs.ps1`), as the artifact `devlibs`. It first runs `bootstrap.ps1 -NoIde -NoTestTools` for the pinned Build Tools (DESIGN principles 7 and 8) and a vcpkg clone at the baseline in `C:\vcpkg-msvc`, and copies the machine variables bootstrap sets into the job's environment.
+2. **inkscape** builds `msvc-debug` and `msvc-relwithdebinfo` in parallel with the runner's own Visual Studio 2022, as a developer would: `setup-dev.ps1 -Devlibs` with the job's archive, `build-inkscape.ps1 -Build -Install`, then `tests\run-inkscape-smoke.ps1` on the prefix. The prefixes are uploaded as the artifacts `inkscape-<preset>` (14 days) and are not released.
+3. **release** runs for tags `vYYYY.MM.DD` only, and only when both Inkscape builds passed. It publishes the devlibs archive and its `.sha256` as the GitHub release `vYYYY.MM.DD`, which `setup-dev.ps1` lists (see [MANUAL.md](MANUAL.md#setting-up)). The archive is named `inkscape-devlibs-msvc-x64-YYYYMMDD` after the tag.
+
+To release: push to `main`, wait for a green run, then `git tag vYYYY.MM.DD` on that commit and `git push origin vYYYY.MM.DD`. A tag that doesn't match the pattern fails at the first step.
+
+Caches. All are saved on `main` only. Tags and pull requests read `main`'s caches, and older entries of a cache are deleted when a new one is saved.
+
+| Cache | Key | Contents |
+| --- | --- | --- |
+| Devlibs | `devlibs-<inputs>` | the exported archive. `<inputs>` is a hash of the manifest, `vcpkg-configuration.json`, `ports/` and the scripts that build and export. On a hit, the devlibs job only uploads it, so changes that touch only Inkscape cost about two minutes there. Tags always export anew. |
+| Binary cache | `vcpkg-bin-<inputs>-<run>` | `C:\vcpkg-cache`, saved when packages were added, also after a failed or timed-out build. After a successful build, zips of packages that are no longer installed are pruned (the ABIs in `vcpkg_installed\vcpkg\status`). |
+| ccache | `ccache-<preset>-<run>` | one per preset, at most 2 GB each, saved even when the build fails. |
+
+A cold build of all dependencies on 4 vCPUs may exceed GitHub's 6-hour job limit. The build step stops after 300 minutes, and the binary cache is saved with what was built, so re-running the job resumes from there.
+
+ccache can't cache MSVC's `/Zi`, where all compilations of a target write one PDB. The CI passes `-DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded` and ccache as compiler launcher through `build-inkscape.ps1 -CMakeArguments`. That makes CMake compile with `/Z7`: the debug information goes into the object files, and the linker still writes the PDBs. Inkscape and its bundled libraries require CMake versions older than 3.25, so they leave the policy unset and take the default. The job prints `ccache --show-stats` after the build.
 
 ## Milestones
 

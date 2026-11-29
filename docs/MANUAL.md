@@ -13,16 +13,34 @@ Microsoft Defender scans every file the compiler writes. Excluding the checkout 
 
 ## Setting up
 
-Clone this repository and run `setup-dev.ps1` with a devlibs archive, the prebuilt dependencies:
+Clone this repository and run `setup-dev.ps1`:
 
 ```powershell
-git clone <this repository> inkscape_msvc
-powershell -ExecutionPolicy Bypass -File inkscape_msvc\scripts\setup-dev.ps1 -Devlibs <inkscape-devlibs-...7z or its https URL>
+git clone https://github.com/dehesselle/inkscape_msvc.git
+powershell -ExecutionPolicy Bypass -File inkscape_msvc\scripts\setup-dev.ps1
 ```
 
-The script checks the prerequisites, checks the archive against its `.sha256` file and unpacks it into `inkscape_msvc\devlibs\`, clones Inkscape next to this repository (`..\inkscape`, or `-InkscapeDir`), applies the MSVC patch series on branch `msvc`, and writes `CMakeUserPresets.json` and `.vs\launch.vs.json`. It took 2 minutes on a fresh machine.
+The script gets the prebuilt dependencies, the *devlibs*, from this repository's [releases](https://github.com/dehesselle/inkscape_msvc/releases). It lists the newest five (versions `YYYY.MM.DD`), and you pick one and confirm before it does anything. Other ways to choose:
 
-Without `-Devlibs`, vcpkg builds the dependencies from source on the first configure (about an hour on 16 cores). That needs a vcpkg clone in `C:\vcpkg` or `-VcpkgRoot`. The `spelling` feature also needs the Visual Studio component *C++ Clang Compiler for Windows*: libspelling only compiles with GCC or Clang, so its port builds with clang-cl (in the MSVC ABI). A libspelling restored from a vcpkg binary cache doesn't need it, and neither do the devlibs.
+| Option | Devlibs |
+| --- | --- |
+| `-Latest` | the newest release, without asking |
+| `-Version 2026.11.29` | that release, also one older than the newest five |
+| `-Devlibs <file, https URL or folder>` | a devlibs archive from elsewhere, such as one you exported yourself |
+| `-FromSource` | none: vcpkg builds the dependencies (see below) |
+
+The script then:
+
+1. checks the prerequisites
+2. checks the archive against its `.sha256` file and unpacks it into `inkscape_msvc\devlibs\`
+3. clones Inkscape next to this repository (`..\inkscape`, or `-InkscapeDir`) and applies the MSVC patch series on branch `msvc`
+4. writes `CMakeUserPresets.json` and `.vs\launch.vs.json`
+
+It took 2 minutes on a fresh machine.
+
+Devlibs belong to the commit of this repository they were built from (`devlibs.json` records it). When this checkout's dependencies (`vcpkg.json`, `vcpkg-configuration.json`, `ports\`) differ from that commit's, the script warns: the patch series may need dependencies that the devlibs lack. Then pick the release that matches your checkout, or build from source.
+
+With `-FromSource`, vcpkg builds the dependencies from source on the first configure (about an hour on 16 cores). That needs a vcpkg clone in `C:\vcpkg` or `-VcpkgRoot`. The `spelling` feature also needs the Visual Studio component *C++ Clang Compiler for Windows*: libspelling only compiles with GCC or Clang, so its port builds with clang-cl (in the MSVC ABI). A libspelling restored from a vcpkg binary cache doesn't need it, and neither do the devlibs.
 
 ### Optional features
 
@@ -38,7 +56,7 @@ Inkscape's optional features are vcpkg manifest features of this repository ([vc
 | `pixbuf-loaders` | Import of WebP, HEIF and JPEG XL images; color fonts with SVG glyphs | none (gdk-pixbuf loaders) |
 | `nls` | The translated user interface | `WITH_NLS` |
 
-With devlibs you get the features they were built with (`devlibs.json` lists them). From source, `setup-dev.ps1` selects every feature; `-Features pdf,nls` selects some, `-Features core` none. The presets' description in Visual Studio names the selected features.
+With devlibs you get the features they were built with (`devlibs.json` lists them; the releases have every feature). From source, `setup-dev.ps1` selects every feature; `-Features pdf,nls` selects some, `-Features core` none. The presets' description in Visual Studio names the selected features.
 
 Run `setup-dev.ps1` again after pulling this repository: it moves the checkout to the new patch series and only rewrites files that changed, so builds stay incremental. Your own commits on top of branch `msvc` are not kept, so work on a branch of your own.
 

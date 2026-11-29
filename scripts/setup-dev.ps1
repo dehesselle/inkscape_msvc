@@ -6,16 +6,24 @@
 .DESCRIPTION
     1. Checks the prerequisites: Git, Python 3, and Visual Studio 2022 or
        2026 with the C++ desktop tools and CMake.
-    2. With -Devlibs: unpacks a devlibs archive (scripts\export-devlibs.ps1)
-       into -DevlibsDir, after checking it against its .sha256 file. -Devlibs
-       is a .7z file, an https URL of one, or an unpacked devlibs folder.
-       Without -Devlibs, the dependencies are built from source by the vcpkg
-       clone in -VcpkgRoot on the first configure (about an hour).
+    2. Gets the dependencies, from one of these:
+       - a released devlibs archive (the default): the script lists the
+         newest five releases of -Repository on GitHub (vYYYY.MM.DD, made by
+         the CI) and asks which one to set up. -Latest takes the newest
+         without asking, -Version YYYY.MM.DD a given one.
+       - -Devlibs: a devlibs archive (scripts\export-devlibs.ps1) as a .7z
+         file, an https URL of one, or an unpacked devlibs folder.
+       - -FromSource: the vcpkg clone in -VcpkgRoot builds them from source
+         on the first configure (about an hour).
+       An archive is checked against its .sha256 file and unpacked into
+       -DevlibsDir. When the devlibs were built from a commit of this
+       repository whose dependencies differ from the checkout's, the script
+       warns.
     3. Prepares the Inkscape checkout (scripts\prepare-inkscape.ps1): the
        pinned commit with the MSVC patch series, on branch msvc.
     4. Writes CMakeUserPresets.json (scripts\write-presets.ps1). -Features
        selects the optional features (vcpkg.json): by default every feature
-       when building from source, and the devlibs' features with -Devlibs.
+       when building from source, and the devlibs' features otherwise.
 
     Then open the checkout in Visual Studio (File > Open > Folder), pick a
     preset (msvc-debug, msvc-relwithdebinfo, or msvc-vs for a solution),
@@ -23,15 +31,22 @@
     the build tree, which has the layout of an install prefix.
 
 .EXAMPLE
-    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-dev.ps1 -Devlibs C:\Downloads\inkscape-devlibs-msvc-x64-core-20261129.7z
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-dev.ps1
 
 .EXAMPLE
-    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-dev.ps1 -InkscapeDir D:\src\inkscape
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-dev.ps1 -Version 2026.11.29 -InkscapeDir D:\src\inkscape
+
+.EXAMPLE
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-dev.ps1 -Devlibs C:\Downloads\inkscape-devlibs-msvc-x64-core-20261129.7z
 #>
 [CmdletBinding()]
 param(
     [string]$InkscapeDir,
+    [string]$Version,
+    [switch]$Latest,
     [string]$Devlibs,
+    [switch]$FromSource,
+    [string]$Repository = 'dehesselle/inkscape_msvc',
     [string]$DevlibsDir,
     [string]$VcpkgRoot = $(if ($env:VCPKG_ROOT) { $env:VCPKG_ROOT } else { 'C:\vcpkg' }),
     [string[]]$Features
@@ -39,11 +54,62 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest is slow with a progress bar
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 $repo = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 if (-not $InkscapeDir) { $InkscapeDir = Join-Path (Split-Path -Parent $repo) 'inkscape' }
 if (-not $DevlibsDir) { $DevlibsDir = Join-Path $repo 'devlibs' }
+$sources = @(@($Version, $Latest.IsPresent, $Devlibs, $FromSource.IsPresent) | Where-Object { $_ })
+if ($sources.Count -gt 1) { throw 'Pass only one of -Version, -Latest, -Devlibs and -FromSource.' }
+if ($Version) {
+    $Version = $Version.TrimStart('v')
+    if ($Version -notmatch '^\d{4}\.\d{2}\.\d{2}$') { throw "-Version takes a release version YYYY.MM.DD, not '$Version'." }
+}
 
 function Write-Step([string]$Message) { Write-Host "==> $Message" }
+
+# A GitHub API call for -Repository; a JSON array comes back as its elements.
+function Invoke-GitHubApi([string]$Path) {
+    $headers = @{ 'Accept' = 'application/vnd.github+json'; 'User-Agent' = 'inkscape_msvc-setup-dev' }
+    if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $env:GITHUB_TOKEN" }
+    # Windows PowerShell 5.1 passes a JSON array on as one object.
+    Invoke-RestMethod -UseBasicParsing -Headers $headers -Uri "https://api.github.com/repos/$Repository/$Path" |
+        ForEach-Object { $_ }
+}
+
+# The devlibs archive of a release (the .sha256 is found next to it by name).
+function Get-DevlibsAsset($Release) {
+    return @($Release.assets | Where-Object { $_.name -like 'inkscape-devlibs-*.7z' }) | Select-Object -First 1
+}
+
+# The release to set up: -Version, -Latest, or the user's choice of the
+# newest five.
+function Select-Release {
+    $releasesUrl = "https://github.com/$Repository/releases"
+    if ($Version) {
+        try { return Invoke-GitHubApi "releases/tags/v$Version" }
+        catch { throw "No release v$Version in $Repository ($releasesUrl): $($_.Exception.Message)" }
+    }
+    if ($Latest) {
+        try { return Invoke-GitHubApi 'releases/latest' }
+        catch { throw "No release in $Repository yet ($releasesUrl): $($_.Exception.Message)" }
+    }
+    if (-not [Environment]::UserInteractive -or [Console]::IsInputRedirected) {
+        throw 'Not an interactive session: pass -Latest or -Version YYYY.MM.DD (or -Devlibs, -FromSource).'
+    }
+    $releases = @(Invoke-GitHubApi 'releases?per_page=5' | Where-Object { -not $_.draft -and (Get-DevlibsAsset $_) })
+    if ($releases.Count -eq 0) { throw "No devlibs releases in $Repository yet ($releasesUrl); pass -Devlibs or -FromSource." }
+    Write-Host "    devlibs releases of $Repository (older ones: -Version YYYY.MM.DD, see $releasesUrl):"
+    for ($i = 0; $i -lt $releases.Count; $i++) {
+        $r = $releases[$i]
+        $date = if ($r.published_at -is [datetime]) { $r.published_at.ToString('yyyy-MM-dd') } else { "$($r.published_at)".Substring(0, 10) }
+        Write-Host ('    {0}) {1,-12} published {2}  {3,5:N0} MB' -f ($i + 1), $r.tag_name.TrimStart('v'), $date, ((Get-DevlibsAsset $r).size / 1MB))
+    }
+    do {
+        $answer = Read-Host "    Select [1-$($releases.Count), Enter = 1]"
+        if (-not $answer) { $answer = '1' }
+    } until ($answer -match '^\d+$' -and [int]$answer -ge 1 -and [int]$answer -le $releases.Count)
+    return $releases[[int]$answer - 1]
+}
 
 Write-Step 'Prerequisites'
 $missing = @()
@@ -63,6 +129,19 @@ if (-not $vs) { $missing += 'Visual Studio 2022 or 2026 with "Desktop developmen
 if ($missing) { throw "Missing: $($missing -join '; ')" }
 Write-Host "    Visual Studio $($vs.installationVersion) in $($vs.installationPath)"
 Write-Host "    $($python.Source)"
+
+if (-not $Devlibs -and -not $FromSource) {
+    Write-Step "Devlibs release ($Repository)"
+    $release = Select-Release
+    $asset = Get-DevlibsAsset $release
+    if (-not $asset) { throw "Release $($release.tag_name) has no devlibs archive (inkscape-devlibs-*.7z)." }
+    Write-Host "    $($release.tag_name): $($asset.name)"
+    if (-not $Version -and -not $Latest) {
+        $answer = Read-Host "    Set up Inkscape in $InkscapeDir with these devlibs? [Y/n]"
+        if ($answer -and $answer -notmatch '^(y|yes)$') { Write-Host 'Nothing done.'; exit 1 }
+    }
+    $Devlibs = $asset.browser_download_url
+}
 
 $devlibsRoot = $null
 if ($Devlibs) {
@@ -110,10 +189,28 @@ if ($Devlibs) {
     }
     $info = Get-Content -Raw (Join-Path $devlibsRoot 'devlibs.json') | ConvertFrom-Json
     Write-Host "    $($info.name): $($info.packages.Count) packages, MSVC $($info.msvc), vcpkg $($info.vcpkg_baseline.Substring(0, 10))"
+    # Devlibs fit the patch series of the commit they were built from; warn
+    # when this checkout's dependencies differ from that commit's.
+    if ($info.inkscape_msvc) {
+        $previous = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'   # native stderr would stop the script
+        & git -C $repo cat-file -e "$($info.inkscape_msvc)^{commit}" 2>$null
+        $known = $LASTEXITCODE -eq 0
+        $changed = @()
+        if ($known) { $changed = @(& git -C $repo diff --name-only $info.inkscape_msvc -- vcpkg.json vcpkg-configuration.json ports 2>$null) }
+        $ErrorActionPreference = $previous
+        $short = $info.inkscape_msvc.Substring(0, 10)
+        if (-not $known) {
+            Write-Host "    built from inkscape_msvc $short, which this clone doesn't have (git pull to compare)"
+        } elseif ($changed.Count -gt 0) {
+            Write-Warning ("The devlibs were built from inkscape_msvc $short; this checkout's dependencies differ from it in " +
+                "$($changed -join ', '). The build may fail: use the devlibs release that matches this checkout (-Version), or -FromSource.")
+        }
+    }
 } else {
     Write-Step "Dependencies from source with vcpkg in $VcpkgRoot"
     if (-not (Test-Path (Join-Path $VcpkgRoot 'scripts\buildsystems\vcpkg.cmake'))) {
-        throw "No vcpkg at $VcpkgRoot. Pass -Devlibs, or clone https://github.com/microsoft/vcpkg there (or pass -VcpkgRoot)."
+        throw "No vcpkg at $VcpkgRoot. Use devlibs (no -FromSource), or clone https://github.com/microsoft/vcpkg there (or pass -VcpkgRoot)."
     }
     Write-Host '    the first configure builds them (about an hour)'
 }

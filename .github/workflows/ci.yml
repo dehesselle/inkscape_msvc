@@ -1,0 +1,319 @@
+# Builds the dependencies (devlibs) and Inkscape against them, and releases
+# the devlibs for tags vYYYY.MM.DD. See docs/DEVELOPMENT.md, "Continuous
+# integration".
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['docs/**', '**.md']
+  pull_request:
+    paths-ignore: ['docs/**', '**.md']
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # A cancelled cold dependency build on main would lose hours of work.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # Windows PowerShell 5.1, which the scripts are written for. Values for
+    # GITHUB_ENV and GITHUB_OUTPUT are ASCII and written with Add-Content
+    # (ANSI, no BOM).
+    shell: powershell
+
+env:
+  # Caches are saved on main only; tags and pull requests read main's.
+  SAVE_CACHE: ${{ github.ref == 'refs/heads/main' }}
+  RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  devlibs:
+    runs-on: windows-2022
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      actions: write   # deletes superseded cache entries
+    outputs:
+      name: ${{ steps.name.outputs.name }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Inputs
+        id: inputs
+        run: |
+          if ($env:RELEASE -eq 'true' -and $env:GITHUB_REF_NAME -notmatch '^v\d{4}\.\d{2}\.\d{2}$') {
+              throw "Release tags are vYYYY.MM.DD, not $env:GITHUB_REF_NAME."
+          }
+          Add-Content $env:GITHUB_OUTPUT "hash=${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/build-deps.ps1', 'scripts/export-devlibs.ps1', 'scripts/Features.ps1', 'scripts/bootstrap.ps1', 'scripts/VsDevShell.ps1') }}"
+
+      # Devlibs of the same inputs from an earlier run on main. Releases are
+      # always exported anew, named after the tag.
+      - name: Restore devlibs
+        id: devlibs-cache
+        if: env.RELEASE != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: out
+          key: devlibs-${{ steps.inputs.outputs.hash }}
+
+      - name: Disk space
+        run: |
+          Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Used -or $_.Free } |
+              Format-Table Name, @{ n = 'Free GB'; e = { [math]::Round($_.Free / 1GB, 1) } }, @{ n = 'Used GB'; e = { [math]::Round($_.Used / 1GB, 1) } }
+
+      - name: Bootstrap (pinned Build Tools, vcpkg)
+        if: steps.devlibs-cache.outputs.cache-hit != 'true'
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\bootstrap.ps1 -NoIde -NoTestTools -SkipDefenderExclusions -VcpkgRoot C:\vcpkg-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # bootstrap.ps1 sets machine variables, which later steps don't see.
+          foreach ($name in 'VCPKG_ROOT', 'VCPKG_DOWNLOADS', 'VCPKG_DEFAULT_BINARY_CACHE', 'VCPKG_BINARY_SOURCES', 'VCPKG_DISABLE_METRICS', 'VCPKG_VISUAL_STUDIO_PATH') {
+              $value = [Environment]::GetEnvironmentVariable($name, 'Machine')
+              Write-Host "$name=$value"
+              Add-Content $env:GITHUB_ENV "$name=$value"
+          }
+
+      - name: Restore binary cache
+        id: bin-restore
+        if: steps.devlibs-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: C:\vcpkg-cache
+          key: vcpkg-bin-${{ steps.inputs.outputs.hash }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            vcpkg-bin-${{ steps.inputs.outputs.hash }}-
+            vcpkg-bin-
+
+      - name: Binary cache contents
+        if: steps.devlibs-cache.outputs.cache-hit != 'true'
+        run: |
+          $zips = @(Get-ChildItem C:\vcpkg-cache -Recurse -Filter *.zip | ForEach-Object { $_.Name } | Sort-Object)
+          [IO.File]::WriteAllLines("$env:RUNNER_TEMP\bin-before.txt", [string[]]$zips)
+          Write-Host "$($zips.Count) packages in the binary cache"
+
+      # The step timeout leaves time to save what was built: a re-run resumes.
+      - name: Build dependencies
+        id: deps
+        if: steps.devlibs-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 300
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-deps.ps1 -LogDir logs\deps
+
+      - name: Prune binary cache
+        id: bin-prune
+        if: always() && env.SAVE_CACHE == 'true' && steps.bin-restore.outcome == 'success'
+        run: |
+          if ('${{ steps.deps.outcome }}' -eq 'success') {
+              # Keep only the packages of this install (vcpkg_installed\vcpkg\status
+              # has the ABI of each; the cache files are <ab>\<abi>.zip).
+              $abis = @(Select-String -Path vcpkg_installed\vcpkg\status -Pattern '^Abi: (\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+              Get-ChildItem C:\vcpkg-cache -Recurse -Filter *.zip | Where-Object { $abis -notcontains $_.BaseName } |
+                  ForEach-Object { Write-Host "pruning $($_.Name)"; Remove-Item $_.FullName }
+          }
+          $before = @(Get-Content "$env:RUNNER_TEMP\bin-before.txt" | Where-Object { $_ })
+          $after = @(Get-ChildItem C:\vcpkg-cache -Recurse -Filter *.zip | ForEach-Object { $_.Name } | Sort-Object)
+          $changed = ($before -join ',') -ne ($after -join ',')
+          Write-Host "$($before.Count) packages before, $($after.Count) after; changed: $changed"
+          Add-Content $env:GITHUB_OUTPUT "changed=$($changed.ToString().ToLower())"
+
+      - name: Save binary cache
+        if: always() && steps.bin-prune.outputs.changed == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: C:\vcpkg-cache
+          key: vcpkg-bin-${{ steps.inputs.outputs.hash }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Delete superseded binary caches
+        if: always() && steps.bin-prune.outputs.changed == 'true'
+        run: |
+          $keep = 'vcpkg-bin-${{ steps.inputs.outputs.hash }}-${{ github.run_id }}-${{ github.run_attempt }}'
+          $entries = @(gh cache list -R $env:GITHUB_REPOSITORY --ref $env:GITHUB_REF --key vcpkg-bin- --limit 100 --json id,key | Out-String | ConvertFrom-Json | ForEach-Object { $_ })
+          foreach ($e in $entries) {
+              if ($e.key -ne $keep) { Write-Host "deleting $($e.key)"; gh cache delete -R $env:GITHUB_REPOSITORY $e.id }
+          }
+
+      - name: Export devlibs
+        id: export
+        if: steps.devlibs-cache.outputs.cache-hit != 'true'
+        run: |
+          $exportArgs = @('-OutputDir', 'out')
+          if ($env:RELEASE -eq 'true') {
+              $exportArgs += @('-Name', ('inkscape-devlibs-msvc-x64-' + $env:GITHUB_REF_NAME.Substring(1).Replace('.', '')))
+          }
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\export-devlibs.ps1 @exportArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Save devlibs
+        if: steps.export.outcome == 'success' && env.SAVE_CACHE == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: out
+          key: devlibs-${{ steps.inputs.outputs.hash }}
+
+      - name: Devlibs name
+        id: name
+        run: |
+          $archives = @(Get-ChildItem out -Filter *.7z)
+          if ($archives.Count -ne 1) { throw "Expected one devlibs archive in out, found $($archives.Count)." }
+          Write-Host $archives[0].Name
+          Add-Content $env:GITHUB_OUTPUT "name=$($archives[0].BaseName)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: devlibs
+          path: |
+            out/*.7z
+            out/*.7z.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        if: failure() || cancelled()
+        with:
+          name: devlibs-logs
+          path: logs
+          if-no-files-found: ignore
+          retention-days: 14
+
+  inkscape:
+    needs: devlibs
+    runs-on: windows-2022
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      actions: write   # deletes superseded cache entries
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [msvc-debug, msvc-relwithdebinfo]
+    env:
+      CCACHE_VERSION: 4.14.3
+      CCACHE_SHA256: c845c3d65be81954c75659145a522a793a27586bf940c5dcfe18af33fa1a67dd
+      CCACHE_DIR: C:\ccache
+      CCACHE_MAXSIZE: 2G
+      CCACHE_BASEDIR: C:\ci\inkscape
+      INKSCAPE_DIR: C:\ci\inkscape
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: devlibs
+          path: C:\ci\devlibs
+
+      - name: Install ccache
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $name = "ccache-$env:CCACHE_VERSION-windows-x86_64"
+          $zip = "$env:RUNNER_TEMP\$name.zip"
+          Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/ccache/ccache/releases/download/v$env:CCACHE_VERSION/$name.zip" -OutFile $zip
+          if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne $env:CCACHE_SHA256) { throw "SHA256 mismatch for $name.zip" }
+          Expand-Archive $zip -DestinationPath C:\ci\tools
+          $exe = "C:\ci\tools\$name\ccache.exe"
+          & $exe --version | Select-Object -First 1
+          Add-Content $env:GITHUB_ENV ("CCACHE_EXE=" + $exe.Replace('\', '/'))
+
+      - name: Restore ccache
+        id: ccache-restore
+        uses: actions/cache/restore@v4
+        with:
+          path: C:\ccache
+          key: ccache-${{ matrix.preset }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-${{ matrix.preset }}-
+
+      # The developer's path: checks and unpacks the archive, prepares the
+      # Inkscape checkout and writes the presets.
+      - name: setup-dev.ps1
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-dev.ps1 -Devlibs 'C:\ci\devlibs\${{ needs.devlibs.outputs.name }}.7z' -InkscapeDir $env:INKSCAPE_DIR
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # ccache can't cache MSVC's /Zi (a shared PDB per target); CMP0141
+      # makes CMake use /Z7 (debug information in the objects) instead.
+      - name: Build and install
+        run: |
+          & $env:CCACHE_EXE --zero-stats | Out-Null
+          & .\scripts\build-inkscape.ps1 -InkscapeDir $env:INKSCAPE_DIR -Preset ${{ matrix.preset }} -Build -Install `
+              -Devlibs "$env:GITHUB_WORKSPACE\devlibs\${{ needs.devlibs.outputs.name }}" -LogDir logs\inkscape `
+              -CMakeArguments @("-DCMAKE_C_COMPILER_LAUNCHER=$env:CCACHE_EXE", "-DCMAKE_CXX_COMPILER_LAUNCHER=$env:CCACHE_EXE",
+                                '-DCMAKE_POLICY_DEFAULT_CMP0141=NEW', '-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded')
+          $code = $LASTEXITCODE
+          & $env:CCACHE_EXE --show-stats
+          exit $code
+
+      - name: Smoke test
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-inkscape-smoke.ps1 -Prefix "$env:INKSCAPE_DIR\build\${{ matrix.preset }}\inkscape"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Save ccache
+        if: always() && env.SAVE_CACHE == 'true' && steps.ccache-restore.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: C:\ccache
+          key: ccache-${{ matrix.preset }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Delete superseded ccaches
+        if: always() && env.SAVE_CACHE == 'true' && steps.ccache-restore.outcome == 'success'
+        run: |
+          $keep = 'ccache-${{ matrix.preset }}-${{ github.run_id }}-${{ github.run_attempt }}'
+          $entries = @(gh cache list -R $env:GITHUB_REPOSITORY --ref $env:GITHUB_REF --key 'ccache-${{ matrix.preset }}-' --limit 100 --json id,key | Out-String | ConvertFrom-Json | ForEach-Object { $_ })
+          foreach ($e in $entries) {
+              if ($e.key -ne $keep) { Write-Host "deleting $($e.key)"; gh cache delete -R $env:GITHUB_REPOSITORY $e.id }
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inkscape-${{ matrix.preset }}
+          path: ${{ env.INKSCAPE_DIR }}\build\${{ matrix.preset }}\inkscape
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: inkscape-${{ matrix.preset }}-logs
+          path: logs
+          if-no-files-found: ignore
+          retention-days: 14
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [devlibs, inkscape]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: devlibs
+          path: dist
+
+      - name: Release
+        shell: bash
+        env:
+          NAME: ${{ needs.devlibs.outputs.name }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          7z e -so "dist/$NAME.7z" devlibs.json -r > info.json
+          {
+            echo "Dependencies (devlibs) for building Inkscape with MSVC, made by CI from ${GITHUB_SHA}."
+            echo
+            echo "- vcpkg baseline: $(jq -r .vcpkg_baseline info.json)"
+            echo "- Visual Studio $(jq -r .visual_studio info.json), MSVC $(jq -r .msvc info.json)"
+            echo "- Features: $(jq -r '.features | if length == 0 then "none" else join(", ") end' info.json)"
+            echo "- $(jq -r '.packages | length' info.json) packages (x64-windows, Debug and Release with PDBs)"
+            echo
+            echo 'Set up: `scripts\setup-dev.ps1 -Version '"$version"'` (see docs/MANUAL.md).'
+          } > notes.md
+          cat notes.md
+          gh release create "$GITHUB_REF_NAME" "dist/$NAME.7z" "dist/$NAME.7z.sha256" \
+            -R "$GITHUB_REPOSITORY" --title "$version" --notes-file notes.md

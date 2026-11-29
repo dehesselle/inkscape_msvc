@@ -28,6 +28,10 @@
     by default every feature from source, and the devlibs' features with
     -Devlibs.
 
+.PARAMETER CMakeArguments
+    Extra arguments for "cmake --preset", e.g. cache variables
+    ("-DCMAKE_CXX_COMPILER_LAUNCHER=ccache"). The CI uses them for ccache.
+
 .PARAMETER Install
     Run "cmake --install" (after the build, with -Build) into Inkscape's
     default prefix, build\<Preset>\inkscape; msvc-vs installs into
@@ -50,7 +54,8 @@ param(
     [switch]$KeepGoing,
     [switch]$Install,
     [string]$Devlibs,
-    [string[]]$Features
+    [string[]]$Features,
+    [string[]]$CMakeArguments = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -90,6 +95,7 @@ try {
     if ($Preset -eq 'msvc-vs' -and $env:VCPKG_VISUAL_STUDIO_PATH) {
         $configureArgs += "-DCMAKE_GENERATOR_INSTANCE=$($env:VCPKG_VISUAL_STUDIO_PATH.Replace('\', '/'))"
     }
+    $configureArgs += $CMakeArguments
     $code = Invoke-Logged (Join-Path $LogDir 'configure.log') 'cmake' $configureArgs
     if ($code -ne 0) { Write-Host "CONFIGURE FAILED (exit code $code); log in $LogDir"; exit $code }
 

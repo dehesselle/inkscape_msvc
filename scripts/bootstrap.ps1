@@ -5,8 +5,10 @@
 .DESCRIPTION
     Installs Visual Studio 2022 Build Tools at a pinned version (the compiler
     used by vcpkg and our builds), Visual Studio 2022 Community as IDE (unless
-    -NoIde), Git, Python, 7-Zip and ImageMagick (for Inkscape's tests), clones vcpkg at the baseline from vcpkg-configuration.json, and sets up the
-    vcpkg binary cache and download folders. Optionally configures autologon so
+    -NoIde), Git, Python, 7-Zip, ImageMagick and cdb (for Inkscape's tests
+    and crash traces; -NoTestTools skips them), clones vcpkg at the baseline
+    from vcpkg-configuration.json, and sets up the vcpkg binary cache and
+    download folders. Optionally configures autologon so
     GUI programs can run in an interactive desktop session.
 
     The script is idempotent: every step checks the current state first, and a
@@ -34,6 +36,7 @@ param(
     [string]$WorkRoot = 'C:\work',
     [string]$AutologonPasswordFile,
     [switch]$NoIde,
+    [switch]$NoTestTools,
     [switch]$SkipDefenderExclusions
 )
 
@@ -240,18 +243,20 @@ if ($sevenZipHave -notlike "$SevenZipVersion*") {
 } else { Write-Ok "7-Zip $sevenZipHave" }
 Add-MachinePath $SevenZipDir
 
-Write-Step "ImageMagick $ImageMagickVersion (test tool)"
-$magickExe = Join-Path $ImageMagickDir 'magick.exe'
-$magickHave = if (Test-Path $magickExe) { (& $magickExe -version | Select-Object -First 1) } else { '' }
-if ($magickHave -notmatch [regex]::Escape("ImageMagick $ImageMagickVersion ")) {
-    $archive = Get-Download $ImageMagickUrl $ImageMagickSha256
-    if (Test-Path $ImageMagickDir) { Remove-Item -Recurse -Force $ImageMagickDir }
-    Invoke-Native (Join-Path $SevenZipDir '7z.exe') @('x', '-y', "-o$ImageMagickDir", $archive) | Out-Null
-    # The portable build has no convert.exe. Like the other legacy tools it is
-    # magick.exe under another name (the installer's "legacy utilities").
-    Copy-Item $magickExe (Join-Path $ImageMagickDir 'convert.exe')
-    Add-Change "installed ImageMagick $ImageMagickVersion to $ImageMagickDir"
-} else { Write-Ok $magickHave }
+if (-not $NoTestTools) {
+    Write-Step "ImageMagick $ImageMagickVersion (test tool)"
+    $magickExe = Join-Path $ImageMagickDir 'magick.exe'
+    $magickHave = if (Test-Path $magickExe) { (& $magickExe -version | Select-Object -First 1) } else { '' }
+    if ($magickHave -notmatch [regex]::Escape("ImageMagick $ImageMagickVersion ")) {
+        $archive = Get-Download $ImageMagickUrl $ImageMagickSha256
+        if (Test-Path $ImageMagickDir) { Remove-Item -Recurse -Force $ImageMagickDir }
+        Invoke-Native (Join-Path $SevenZipDir '7z.exe') @('x', '-y', "-o$ImageMagickDir", $archive) | Out-Null
+        # The portable build has no convert.exe. Like the other legacy tools it is
+        # magick.exe under another name (the installer's "legacy utilities").
+        Copy-Item $magickExe (Join-Path $ImageMagickDir 'convert.exe')
+        Add-Change "installed ImageMagick $ImageMagickVersion to $ImageMagickDir"
+    } else { Write-Ok $magickHave }
+}
 
 function Install-VsProduct([string]$Product, [string]$VersionRange, [string]$Url, [string]$Sha256, [string[]]$Components) {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
@@ -320,14 +325,16 @@ function Get-VcpkgVisualStudioPath([string]$BuildToolsPath) {
 Write-Step "Visual Studio Build Tools $BuildToolsVersion (pinned compiler for vcpkg and builds)"
 $buildToolsPath = Install-VsProduct 'BuildTools' $BuildToolsVersionRange $BuildToolsUrl $BuildToolsSha256 $BuildToolsComponents
 
-Write-Step "Debugging Tools for Windows $DebuggersVersion (cdb)"
-$cdbHave = if (Test-Path $CdbExe) { (Get-Item $CdbExe).VersionInfo.ProductVersion } else { '' }
-if ($cdbHave -ne $DebuggersVersion) {
-    $installer = Get-Download $DebuggersUrl $DebuggersSha256 'winsdksetup.exe'
-    [void](Start-Installer $installer @('/features', 'OptionId.WindowsDesktopDebuggers', '/quiet', '/norestart'))
-    if (-not (Test-Path $CdbExe)) { throw "Windows SDK debuggers installed, but $CdbExe is missing." }
-    Add-Change "installed Debugging Tools for Windows $DebuggersVersion"
-} else { Write-Ok "cdb $cdbHave" }
+if (-not $NoTestTools) {
+    Write-Step "Debugging Tools for Windows $DebuggersVersion (cdb)"
+    $cdbHave = if (Test-Path $CdbExe) { (Get-Item $CdbExe).VersionInfo.ProductVersion } else { '' }
+    if ($cdbHave -ne $DebuggersVersion) {
+        $installer = Get-Download $DebuggersUrl $DebuggersSha256 'winsdksetup.exe'
+        [void](Start-Installer $installer @('/features', 'OptionId.WindowsDesktopDebuggers', '/quiet', '/norestart'))
+        if (-not (Test-Path $CdbExe)) { throw "Windows SDK debuggers installed, but $CdbExe is missing." }
+        Add-Change "installed Debugging Tools for Windows $DebuggersVersion"
+    } else { Write-Ok "cdb $cdbHave" }
+}
 
 if (-not $NoIde) {
     Write-Step 'Visual Studio 2022 Community (IDE)'
