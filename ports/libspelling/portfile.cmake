@@ -11,6 +11,39 @@ vcpkg_download_distfile(ARCHIVE
 
 vcpkg_extract_source_archive(SOURCE_PATH ARCHIVE "${ARCHIVE}")
 
+# No option turns off the demo program (test/, which needs unistd.h) and the
+# unit tests (testsuite/).
+vcpkg_replace_string("${SOURCE_PATH}/meson.build" "subdir('test')\nsubdir('testsuite')" "")
+# The library exports its API with __declspec(dllexport) only for meson's
+# compiler id msvc; clang-cl's is clang-cl.
+vcpkg_replace_string("${SOURCE_PATH}/meson.build" "if cc.get_id() == 'msvc'" "if cc.get_id() in ['msvc', 'clang-cl']")
+
+# libspelling uses g_autoptr, g_autofree and glib_typeof throughout, which GLib
+# only provides for GCC and Clang, so it builds with clang-cl (MSVC ABI and C
+# runtime) and MSVC's linker of the Visual Studio instance vcpkg builds with.
+# Only this port does; its binary cache key has the triplet's compiler (cl).
+# clang-cl's version comes with that pinned Visual Studio version.
+file(TO_CMAKE_PATH "$ENV{VCINSTALLDIR}" vc_dir)
+file(TO_CMAKE_PATH "$ENV{VCToolsInstallDir}" vc_tools_dir)
+set(clang_cl "${vc_dir}/Tools/Llvm/x64/bin/clang-cl.exe")
+set(msvc_link "${vc_tools_dir}/bin/Hostx64/x64/link.exe")
+if(NOT EXISTS "${clang_cl}")
+    message(FATAL_ERROR "libspelling builds with clang-cl, which is not in ${vc_dir}. "
+        "Add the Visual Studio component \"C++ Clang Compiler for Windows\" "
+        "(Microsoft.VisualStudio.Component.VC.Llvm.Clang); scripts/bootstrap.ps1 does.")
+endif()
+set(VCPKG_CHAINLOAD_TOOLCHAIN_FILE "${CURRENT_BUILDTREES_DIR}/clang-cl-toolchain.cmake")
+# libspelling turns -Wundef into an error, and GLib's headers test __GNUC__,
+# which clang-cl doesn't define, in #if.
+string(APPEND VCPKG_C_FLAGS " -Wno-undef")
+string(APPEND VCPKG_CXX_FLAGS " -Wno-undef")   # vcpkg wants both or neither
+# Compilers first: vcpkg's windows.cmake adapts its flags to clang-cl.
+file(WRITE "${VCPKG_CHAINLOAD_TOOLCHAIN_FILE}" "set(CMAKE_C_COMPILER \"${clang_cl}\")
+set(CMAKE_CXX_COMPILER \"${clang_cl}\")
+set(CMAKE_LINKER \"${msvc_link}\")
+include(\"${SCRIPTS}/toolchains/windows.cmake\")
+")
+
 vcpkg_configure_meson(
     SOURCE_PATH "${SOURCE_PATH}"
     OPTIONS

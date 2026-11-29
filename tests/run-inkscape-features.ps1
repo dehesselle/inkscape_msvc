@@ -15,6 +15,9 @@
                       through scripts\gui-smoke.ps1 in the interactive session
       gtksourceview   GtkSourceView's DLL is in the prefix (its language
                       definitions and styles are resources in it)
+      spelling        libspelling's DLL is in the prefix, and enchant from the
+                      prefix finds the winspell provider and checks words in
+                      en_US (tests\inkscape-features\check-enchant.ps1)
       pixbuf-loaders  tests\inkscape-features\*.webp, *.jxl and *.heic import
                       (gdk-pixbuf loaders) with their size and colors
       nls             --help in German (LANGUAGE=de)
@@ -137,6 +140,23 @@ if ($Features -contains 'gtksourceview') {
     # The language definitions and styles are resources in the DLL.
     $dll = Join-Path $Prefix 'bin\gtksourceview-5-0.dll'
     Write-Result 'gtksourceview-dll' (Test-Path $dll) $dll
+}
+
+if ($Features -contains 'spelling') {
+    Write-Host '--> spelling'
+    $dll = Join-Path $Prefix 'bin\spelling-1-2.dll'
+    Write-Result 'spelling-dll' (Test-Path $dll) $dll
+    # enchant with the winspell provider, in a process of its own. Its GLib
+    # warnings go to stderr, which Windows PowerShell turns into errors.
+    $log = Join-Path $OutDir 'spelling-enchant.log'
+    $ErrorActionPreference = 'Continue'
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $samples 'check-enchant.ps1') -Prefix $Prefix 2>&1 |
+        ForEach-Object { "$_" } | Set-Content -Encoding UTF8 $log
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    $output = @(Get-Content -Encoding UTF8 $log)
+    $warnings = @($output | Where-Object { $_ -match 'WARNING|CRITICAL' })
+    Write-Result 'spelling-enchant' ($code -eq 0 -and -not $warnings) ("(exit code $code) " + ($output -join '; '))
 }
 
 if ($Features -contains 'pixbuf-loaders') {

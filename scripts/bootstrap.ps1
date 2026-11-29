@@ -67,11 +67,14 @@ $BuildToolsVersion      = '17.14.45'
 $BuildToolsVersionRange = '[17.14.37906.3,17.14.37906.4)'
 $BuildToolsUrl          = 'https://download.visualstudio.microsoft.com/download/pr/95995f57-8355-4ff5-8d90-a7e1669fb3b3/310c13b8238876afb4e823a91112230ee2d2c5a45c431d4062af7aadedff9c4c/vs_BuildTools.exe'
 $BuildToolsSha256       = '310c13b8238876afb4e823a91112230ee2d2c5a45c431d4062af7aadedff9c4c'
+# The C++ Clang Compiler (clang-cl) builds the libspelling port, which needs
+# GCC or Clang; all other ports and Inkscape build with MSVC.
 $BuildToolsComponents   = @(
     'Microsoft.VisualStudio.Workload.VCTools',
     'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
     'Microsoft.VisualStudio.Component.VC.CMake.Project',
-    'Microsoft.VisualStudio.Component.Windows11SDK.26100'
+    'Microsoft.VisualStudio.Component.Windows11SDK.26100',
+    'Microsoft.VisualStudio.Component.VC.Llvm.Clang'
 )
 # Debugging Tools for Windows (cdb.exe) from the Windows SDK installer, for
 # stack traces of crashes over SSH. Source: https://learn.microsoft.com/windows/apps/windows-sdk/downloads
@@ -84,7 +87,8 @@ $CommunityComponents    = @(
     'Microsoft.VisualStudio.Workload.NativeDesktop',
     'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
     'Microsoft.VisualStudio.Component.VC.CMake.Project',
-    'Microsoft.VisualStudio.Component.Windows11SDK.26100'
+    'Microsoft.VisualStudio.Component.Windows11SDK.26100',
+    'Microsoft.VisualStudio.Component.VC.Llvm.Clang'
 )
 
 $script:Changes = New-Object System.Collections.Generic.List[string]
@@ -255,15 +259,29 @@ function Install-VsProduct([string]$Product, [string]$VersionRange, [string]$Url
               $Components + @('-property', 'installationPath')
     $vsPath = if (Test-Path $vswhere) { & $vswhere @vsArgs | Select-Object -First 1 } else { $null }
     if ($vsPath) { Write-Ok $vsPath; return $vsPath }
-    $installer = Get-Download $Url $Sha256
-    $installArgs = @('--quiet', '--wait', '--norestart', '--nocache', '--includeRecommended', '--addProductLang', 'en-US')
-    foreach ($c in $Components) { $installArgs += @('--add', $c) }
-    Write-Host '    installing (takes 10-30 minutes)'
+    $componentArgs = @()
+    foreach ($c in $Components) { $componentArgs += @('--add', $c) }
+    # An installation in the version range that lacks a component (one added
+    # to the lists above later) gets it with "modify", which keeps the version.
+    $existing = if (Test-Path $vswhere) {
+        & $vswhere -version $VersionRange -products "Microsoft.VisualStudio.Product.$Product" -property installationPath |
+            Select-Object -First 1
+    } else { $null }
+    if ($existing) {
+        $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\setup.exe'
+        $installArgs = @('modify', '--installPath', $existing, '--quiet', '--norestart', '--includeRecommended') + $componentArgs
+        Write-Host "    adding components to $existing"
+    } else {
+        $installer = Get-Download $Url $Sha256
+        $installArgs = @('--quiet', '--wait', '--norestart', '--nocache', '--includeRecommended', '--addProductLang', 'en-US') + $componentArgs
+        Write-Host '    installing (takes 10-30 minutes)'
+    }
     $code = Start-Installer $installer $installArgs @(0, 3010)
     if ($code -eq 3010) { $script:RebootRequired = $true }
     $vsPath = & $vswhere @vsArgs | Select-Object -First 1
-    if (-not $vsPath) { throw "Visual Studio $Product installed, but vswhere does not find it with the required components." }
-    Add-Change "installed Visual Studio $Product at $vsPath"
+    if (-not $vsPath) { throw "Visual Studio $Product set up, but vswhere does not find it in $VersionRange with the required components." }
+    if ($existing) { Add-Change "added components to Visual Studio $Product at $vsPath" }
+    else { Add-Change "installed Visual Studio $Product at $vsPath" }
     return $vsPath
 }
 

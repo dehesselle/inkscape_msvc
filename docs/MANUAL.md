@@ -22,7 +22,7 @@ powershell -ExecutionPolicy Bypass -File inkscape_msvc\scripts\setup-dev.ps1 -De
 
 The script checks the prerequisites, checks the archive against its `.sha256` file and unpacks it into `inkscape_msvc\devlibs\`, clones Inkscape next to this repository (`..\inkscape`, or `-InkscapeDir`), applies the MSVC patch series on branch `msvc`, and writes `CMakeUserPresets.json` and `.vs\launch.vs.json`. It took 2 minutes on a fresh machine.
 
-Without `-Devlibs`, vcpkg builds the dependencies from source on the first configure (about an hour on 16 cores). That needs a vcpkg clone in `C:\vcpkg` or `-VcpkgRoot`.
+Without `-Devlibs`, vcpkg builds the dependencies from source on the first configure (about an hour on 16 cores). That needs a vcpkg clone in `C:\vcpkg` or `-VcpkgRoot`. The `spelling` feature also needs the Visual Studio component *C++ Clang Compiler for Windows*: libspelling only compiles with GCC or Clang, so its port builds with clang-cl (in the MSVC ABI). A libspelling restored from a vcpkg binary cache doesn't need it, and neither do the devlibs.
 
 ### Optional features
 
@@ -34,7 +34,7 @@ Inkscape's optional features are vcpkg manifest features of this repository ([vc
 | `librevenge` | Import of WordPerfect Graphics, Visio and CorelDRAW files | `WITH_LIBWPG`, `WITH_LIBVISIO`, `WITH_LIBCDR` |
 | `raster` | *Extensions > Raster* (GraphicsMagick) | `WITH_GRAPHICS_MAGICK` |
 | `gtksourceview` | Syntax highlighting in the XML editor | `WITH_GSOURCEVIEW` |
-| (`spelling`) | Spell checking: not available yet, libspelling doesn't build with MSVC (see [milestones](milestones.md)); `WITH_LIBSPELLING` is off | |
+| `spelling` | Spell checking with the Windows spell checker (libspelling, enchant) | `WITH_LIBSPELLING` |
 | `pixbuf-loaders` | Import of WebP, HEIF and JPEG XL images; color fonts with SVG glyphs | none (gdk-pixbuf loaders) |
 | `nls` | The translated user interface | `WITH_NLS` |
 

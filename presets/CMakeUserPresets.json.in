@@ -18,8 +18,7 @@
         "VCPKG_MANIFEST_FEATURES": "@MANIFEST_FEATURES@",
 @FEATURE_OPTIONS@
         "WITH_GNU_READLINE": "OFF",
-        "WITH_IMAGE_MAGICK": "OFF",
-        "WITH_LIBSPELLING": "OFF"
+        "WITH_IMAGE_MAGICK": "OFF"
       },
       "vendor": {
         "microsoft.com/VisualStudioSettings/CMake/1.0": { "hostOS": [ "Windows" ] }

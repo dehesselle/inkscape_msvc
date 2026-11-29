@@ -157,6 +157,16 @@
         "gtksourceview5"
       ]
     },
+    "spelling": {
+      "description": "Spell checking in the text tool and the text dialog (libspelling with enchant's winspell provider, the Windows spell checker)",
+      "$inkscape-options": [
+        "WITH_LIBSPELLING"
+      ],
+      "dependencies": [
+        "enchant",
+        "libspelling"
+      ]
+    },
     "pixbuf-loaders": {
       "description": "Import of WebP, HEIF/AVIF and JPEG XL images, and SVG-in-OpenType glyphs (gdk-pixbuf loaders; no Inkscape option)",
       "dependencies": [

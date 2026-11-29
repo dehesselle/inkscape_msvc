@@ -12,8 +12,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\bootstrap.ps1
 
 It installs:
 
-- **Visual Studio 2022 Build Tools 17.14.45** (MSVC 14.44) from Microsoft's fixed-version bootstrapper. This is the compiler for vcpkg and all our builds. It is pinned because vcpkg's binary cache keys include a hash of the compiler binary, and devlibs must always come from the same toolset.
-- **Visual Studio 2022 Community** as the IDE, following its release channel (Microsoft offers no fixed-version Community bootstrapper). `-NoIde` skips it.
+- **Visual Studio 2022 Build Tools 17.14.45** (MSVC 14.44) from Microsoft's fixed-version bootstrapper. This is the compiler for vcpkg and all our builds. It is pinned because vcpkg's binary cache keys include a hash of the compiler binary, and devlibs must always come from the same toolset. With the *C++ Clang Compiler for Windows* (clang-cl 19.1.5), which only the `libspelling` port uses (see [ports/README.md](../ports/README.md)).
+- **Visual Studio 2022 Community** as the IDE, following its release channel (Microsoft offers no fixed-version Community bootstrapper), with the same components. `-NoIde` skips it. An installation that lacks a component of the list (one added later) gets it through the Visual Studio Installer's `modify`, which keeps its version.
 - Git, Python and 7-Zip at pinned versions. Inkscape's build runs Python scripts (found by CMake's FindPython3).
 - ImageMagick (portable, in `C:\Program Files\ImageMagick`, with `convert.exe` added) for Inkscape's CLI and rendering tests. It is not on PATH, because Windows has a `convert.exe` of its own.
 - Debugging Tools for Windows (`cdb.exe` in `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64`) from the Windows SDK installer, to get stack traces of crashes over SSH, e.g. `cdb -g -G -c "g; kn 30; q" program.exe`.
