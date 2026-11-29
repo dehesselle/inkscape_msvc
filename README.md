@@ -6,16 +6,20 @@ This repository holds the vcpkg manifest and overlay ports, the CMake presets, a
 
 > **Status:** work in progress. See [docs/milestones.md](docs/milestones.md) for what works today.
 
-## Quick start (target workflow)
+## Quick start
+
+With Visual Studio 2022 or 2026 (*Desktop development with C++*), Git and Python installed:
 
 ```powershell
 git clone <this repository> inkscape_msvc
-powershell -ExecutionPolicy Bypass -File inkscape_msvc\scripts\setup-dev.ps1 -Devlibs
+powershell -ExecutionPolicy Bypass -File inkscape_msvc\scripts\setup-dev.ps1 -Devlibs <devlibs archive or URL>
 ```
 
-Then open the prepared Inkscape folder in Visual Studio (*File > Open > Folder*), pick a preset, build, and press F5.
+Then open the prepared Inkscape folder in Visual Studio (*File > Open > Folder*), pick a preset and the startup item *Inkscape*, and press F5. See [docs/MANUAL.md](docs/MANUAL.md).
 
 ## Documentation
+
+- [docs/MANUAL.md](docs/MANUAL.md): setting up, building and debugging Inkscape in Visual Studio.
 
 - [docs/DESIGN.md](docs/DESIGN.md): architecture and design decisions.
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): how this repository is built and tested on Windows build machines.

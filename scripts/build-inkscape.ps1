@@ -19,6 +19,10 @@
     Ninja presets: keep building after errors ("ninja -k 0"), to collect
     all compile errors in one run.
 
+.PARAMETER Devlibs
+    Use the dependencies of an unpacked devlibs archive instead of building
+    them from source (see scripts\write-presets.ps1).
+
 .PARAMETER Install
     Run "cmake --install" (after the build, with -Build) into Inkscape's
     default prefix, build\<Preset>\inkscape; msvc-vs installs into
@@ -39,7 +43,8 @@ param(
     [string]$LogDir,
     [int]$Jobs = 0,
     [switch]$KeepGoing,
-    [switch]$Install
+    [switch]$Install,
+    [string]$Devlibs
 )
 
 $ErrorActionPreference = 'Stop'
@@ -50,7 +55,9 @@ New-Item -ItemType Directory -Force $LogDir | Out-Null
 
 . (Join-Path $repo 'scripts\VsDevShell.ps1')
 Enter-InkscapeVsDevShell
-& (Join-Path $repo 'scripts\write-presets.ps1') -InkscapeDir $InkscapeDir
+$presetArgs = @{ InkscapeDir = $InkscapeDir }
+if ($Devlibs) { $presetArgs.Devlibs = $Devlibs }
+& (Join-Path $repo 'scripts\write-presets.ps1') @presetArgs
 
 # Runs a native command with its output (stdout and stderr) shown and logged.
 function Invoke-Logged([string]$Log, [string]$Exe, [string[]]$Arguments) {

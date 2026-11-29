@@ -5,11 +5,12 @@
     {
       "name": "msvc-base",
       "hidden": true,
-      "description": "Inkscape with MSVC; dependencies from the inkscape_msvc vcpkg manifest.",
+      "description": "Inkscape with MSVC; dependencies from vcpkg (@DEPENDENCIES@).",
       "binaryDir": "${sourceDir}/build/${presetName}",
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
       "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "@VCPKG_ROOT@/scripts/buildsystems/vcpkg.cmake",
+        "CMAKE_TOOLCHAIN_FILE": "@TOOLCHAIN_FILE@",
+        "VCPKG_MANIFEST_MODE": "@MANIFEST_MODE@",
         "VCPKG_MANIFEST_DIR": "@MANIFEST_DIR@",
         "VCPKG_INSTALLED_DIR": "@INSTALLED_DIR@",
         "VCPKG_TARGET_TRIPLET": "x64-windows",
@@ -59,12 +60,13 @@
       "name": "msvc-vs",
       "displayName": "MSVC Visual Studio solution (Debug and RelWithDebInfo)",
       "inherits": "msvc-base",
-      "generator": "Visual Studio 17 2022",
+      "generator": "@VS_GENERATOR@",
       "architecture": { "value": "x64", "strategy": "set" },
       "toolset": { "value": "host=x64", "strategy": "set" },
       "cacheVariables": {
         "CMAKE_CONFIGURATION_TYPES": "Debug;RelWithDebInfo",
-        "CMAKE_PROJECT_INCLUDE": "@MANIFEST_DIR@/cmake/debug-libraries.cmake"
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/${presetName}/$<CONFIG>/bin",
+        "CMAKE_PROJECT_INCLUDE": "@REPO_DIR@/cmake/debug-libraries.cmake"
       }
     }
   ],

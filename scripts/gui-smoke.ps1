@@ -89,7 +89,8 @@ $result | ConvertTo-Json | Set-Content -Path (Join-Path $Dir 'result.json') -Enc
 $runnerFile = Join-Path $dir 'runner.ps1'
 Set-Content -Path $runnerFile -Value $runner -Encoding UTF8
 
-$taskName = 'inkscape-msvc-gui-smoke'
+# A name of its own per run, so that runs can overlap.
+$taskName = 'inkscape-msvc-gui-smoke-' + [guid]::NewGuid().ToString('N')
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
     -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$runnerFile`" -Dir `"$dir`""
 $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Highest

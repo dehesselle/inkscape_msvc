@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-    Run an installed Inkscape from the command line: "--version" and a PNG
-    export of each tests\inkscape-smoke\*.svg.
+    Run an installed Inkscape, or one in its build tree, from the command
+    line: "--version" and a PNG export of each tests\inkscape-smoke\*.svg.
 
 .DESCRIPTION
     Runs inkscape.com from <Prefix>\bin with the environment of the caller, so
@@ -12,7 +12,8 @@
 
 .PARAMETER Prefix
     The install prefix, for example C:\work\inkscape\build\msvc-relwithdebinfo\inkscape
-    (scripts\build-inkscape.ps1 -Install).
+    (scripts\build-inkscape.ps1 -Install), or a build tree, which has the
+    same layout, for example C:\work\inkscape\build\msvc-relwithdebinfo.
 
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-inkscape-smoke.ps1 -Prefix C:\work\inkscape\build\msvc-relwithdebinfo\inkscape
@@ -27,7 +28,11 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $Prefix = (Resolve-Path $Prefix).Path
-if (-not $OutDir) { $OutDir = Join-Path $repo ('logs\inkscape-smoke\' + (Split-Path -Leaf (Split-Path -Parent $Prefix))) }
+if (-not $OutDir) {
+    # Named after the path below build\: msvc-debug, msvc-debug-inkscape, msvc-vs-Debug, ...
+    $label = if ($Prefix -match '\\build\\(.+)$') { $Matches[1] -replace '\\', '-' } else { Split-Path -Leaf $Prefix }
+    $OutDir = Join-Path $repo ('logs\inkscape-smoke\' + $label)
+}
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $inkscape = Join-Path $Prefix 'bin\inkscape.com'
 if (-not (Test-Path $inkscape)) { throw "$inkscape not found" }

@@ -27,13 +27,13 @@ It sets these machine environment variables:
 | `VCPKG_DOWNLOADS` | `C:\vcpkg-downloads` |
 | `VCPKG_DEFAULT_BINARY_CACHE` | `C:\vcpkg-cache` |
 | `VCPKG_BINARY_SOURCES` | `clear;files,C:\vcpkg-cache,readwrite` |
-| `VCPKG_VISUAL_STUDIO_PATH` | the Build Tools installation, so vcpkg ignores the newer Community toolset |
+| `VCPKG_VISUAL_STUDIO_PATH` | the Build Tools installation (or a Visual Studio of the same version, see below), so vcpkg ignores the newer Community toolset |
 
 It also enables long paths and adds Defender exclusions for the build folders. With `-AutologonPasswordFile <file>` it configures autologon, so GUI programs can be started in an interactive desktop session for screenshots. A second run reports `Changes: none`.
 
 The compiler hash in vcpkg's cache keys depends on the compiler binary, not its install path: a box with the same Build Tools version gets cache hits from another box's cache.
 
-When Community installs at exactly the Build Tools version, vcpkg fails with "Unable to find a valid Visual Studio instance": it drops instances whose version equals another one's, regardless of their path, and keeps only one of the two. The compilers are then byte-identical, so pointing `VCPKG_VISUAL_STUDIO_PATH` at the Community installation works and keeps the cache hits (until Community updates; a bootstrap run sets the variable back).
+When Community installs at exactly the Build Tools version, vcpkg would fail with "Unable to find a valid Visual Studio instance": it drops instances whose version equals another one's, regardless of their path, and keeps the first one vswhere lists, Community. `bootstrap.ps1` detects this: it checks that the two compilers are the same binary and then sets `VCPKG_VISUAL_STUDIO_PATH` to the instance vcpkg keeps, which gives the same compiler and the same cache hits. Once Community has updated, a bootstrap run sets the variable back to the Build Tools.
 
 Visual Studio's developer environment sets `VCPKG_ROOT` to the copy of vcpkg bundled with Visual Studio. [scripts/VsDevShell.ps1](../scripts/VsDevShell.ps1) (`Enter-InkscapeVsDevShell`) enters the developer environment of `VCPKG_VISUAL_STUDIO_PATH` and keeps our `VCPKG_ROOT`.
 
@@ -44,6 +44,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-deps.ps1 [-Fea
 ```
 
 [scripts/build-deps.ps1](../scripts/build-deps.ps1) runs vcpkg in manifest mode for `x64-windows` (debug and release) and installs into `vcpkg_installed\`. The vcpkg output goes to `logs\deps-<timestamp>\vcpkg-install.log` (or `-LogDir`). When a port fails, the logs of the failed port are copied from vcpkg's buildtrees into the same folder.
+
+## Devlibs
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\export-devlibs.ps1 [-Name <name>] [-OutputDir <dir>]
+```
+
+[scripts/export-devlibs.ps1](../scripts/export-devlibs.ps1) packs the installed dependencies (`build-deps.ps1` first) into `out\<name>.7z` with `<name>.7z.sha256`; the default name is `inkscape-devlibs-msvc-x64-core-<yyyyMMdd>`. It refuses to run with another compiler than Visual Studio 2022's (MSVC 14.4x, DESIGN principle 7). The archive holds vcpkg's export of the installed tree, including the export's `vcpkg.exe`, which the toolchain runs after linking (`vcpkg z-applocal`), and `devlibs.json` with the vcpkg baseline, the compiler and the package list. Developers pass it to `setup-dev.ps1 -Devlibs` (see [MANUAL.md](MANUAL.md)); on a build machine, `build-inkscape.ps1 -Devlibs <unpacked folder>` builds against it.
 
 ## Testing the dependencies
 
@@ -61,10 +69,10 @@ Prepare a checkout (clone if needed, apply the series, branch `msvc`) and config
 
 ```powershell
 scripts\prepare-inkscape.ps1 -InkscapeDir C:\work\inkscape
-scripts\build-inkscape.ps1 -InkscapeDir C:\work\inkscape -Preset msvc-relwithdebinfo [-Build [-KeepGoing]] [-Install] [-Fresh]
+scripts\build-inkscape.ps1 -InkscapeDir C:\work\inkscape -Preset msvc-relwithdebinfo [-Build [-KeepGoing]] [-Install] [-Fresh] [-Devlibs <dir>]
 ```
 
-[scripts/build-inkscape.ps1](../scripts/build-inkscape.ps1) enters the MSVC developer environment, regenerates `CMakeUserPresets.json` ([scripts/write-presets.ps1](../scripts/write-presets.ps1)) and runs `cmake --preset`; with `-Build` also `cmake --build` (`-KeepGoing`: Ninja continues after errors, to collect all compile errors in one run; `-Configuration Debug` for `msvc-vs`), and with `-Install` also `cmake --install` into `build\<preset>\inkscape` (`msvc-vs`: `build\msvc-vs\inkscape-<configuration>`). The install prefix is self-contained: the dependency DLLs, GLib's helpers, compiled GSettings schemas and fontconfig's `etc\fonts` come from vcpkg (see [DESIGN.md](DESIGN.md)). Logs go to `logs\inkscape-<preset>\` (or `-LogDir`). Presets: `msvc-debug` and `msvc-relwithdebinfo` (Ninja), `msvc-vs` (Visual Studio solution with Debug and RelWithDebInfo; on build machines it uses the pinned Build Tools through `CMAKE_GENERATOR_INSTANCE`).
+[scripts/build-inkscape.ps1](../scripts/build-inkscape.ps1) enters the MSVC developer environment, regenerates `CMakeUserPresets.json` ([scripts/write-presets.ps1](../scripts/write-presets.ps1)) and runs `cmake --preset`; with `-Build` also `cmake --build` (`-KeepGoing`: Ninja continues after errors, to collect all compile errors in one run; `-Configuration Debug` for `msvc-vs`), and with `-Install` also `cmake --install` into `build\<preset>\inkscape` (`msvc-vs`: `build\msvc-vs\inkscape-<configuration>`). The install prefix is self-contained: the dependency DLLs, GLib's helpers, compiled GSettings schemas and fontconfig's `etc\fonts` come from vcpkg (see [DESIGN.md](DESIGN.md)). The build tree has the same layout and runs as it is: `build\<preset>\bin\inkscape.exe`, for `msvc-vs` `build\msvc-vs\<configuration>\bin\inkscape.exe`. Logs go to `logs\inkscape-<preset>\` (or `-LogDir`). Presets: `msvc-debug` and `msvc-relwithdebinfo` (Ninja), `msvc-vs` (Visual Studio solution with Debug and RelWithDebInfo; on build machines it uses the pinned Build Tools through `CMAKE_GENERATOR_INSTANCE`). `-Devlibs` builds against an unpacked devlibs archive instead of `vcpkg_installed\`.
 
 To change a patch, edit the maintainer working copy `work\inkscape` (gitignored), on branch `msvc` in the superproject and in each submodule you change:
 
@@ -79,9 +87,15 @@ tests\run-inkscape-smoke.ps1 -Prefix C:\work\inkscape\build\msvc-relwithdebinfo\
 tests\run-inkscape-ctest.ps1 -BuildDir C:\work\inkscape\build\msvc-relwithdebinfo [-Jobs 1] [-CtestArguments --rerun-failed]
 ```
 
-[tests/run-inkscape-smoke.ps1](../tests/run-inkscape-smoke.ps1) runs an installed Inkscape (`build-inkscape.ps1 -Install`) with the caller's environment: `--version` and a PNG export of each [tests/inkscape-smoke](../tests/inkscape-smoke) SVG (shapes, text, filters), which must have the SVG's size and more than one color. Output and PNGs go to `logs\inkscape-smoke\<preset>\`.
+[tests/run-inkscape-smoke.ps1](../tests/run-inkscape-smoke.ps1) runs an installed Inkscape (`build-inkscape.ps1 -Install`) or a build tree with the caller's environment: `--version` and a PNG export of each [tests/inkscape-smoke](../tests/inkscape-smoke) SVG (shapes, text, filters), which must have the SVG's size and more than one color. Output and PNGs go to `logs\inkscape-smoke\<path below build\>\`.
 
-[tests/run-inkscape-ctest.ps1](../tests/run-inkscape-ctest.ps1) runs Inkscape's ctest suite in a build tree (build the tests first with `build-inkscape.ps1 -Build -Target tests`). It sets `FONTCONFIG_PATH` (DESIGN principle 10) and puts ImageMagick and Git for Windows' `usr\bin` (bash and the POSIX tools of the CLI and rendering test scripts) on PATH for the run. Logs and a JUnit report go to `logs\inkscape-ctest\<preset>\`. Some CLI tests write the same output files and fail now and then when run in parallel; rerun failures with `-Jobs 1 -CtestArguments --rerun-failed`.
+```powershell
+tests\run-inkscape-benchmark.ps1 -Prefix C:\work\inkscape\build\msvc-debug,C:\work\inkscape\build\msvc-relwithdebinfo [-Runs 3] [-NoGui]
+```
+
+[tests/run-inkscape-benchmark.ps1](../tests/run-inkscape-benchmark.ps1) compares builds on a large generated SVG ([tests/inkscape-bench/make-large-svg.ps1](../tests/inkscape-bench/make-large-svg.ps1): 3000 Bezier paths with gradients, 30 blurred and 20 clipped groups): `--version` and a PNG export from the command line, and in the GUI ([tests/inkscape-bench/bench-gui.ps1](../tests/inkscape-bench/bench-gui.ps1), through `gui-smoke.ps1`) the startup, opening the SVG, and zoom and scroll steps, each until Inkscape is idle again. It reports the median of the runs and writes `results.json` and `results.md` to `logs\inkscape-benchmark\`.
+
+[tests/run-inkscape-ctest.ps1](../tests/run-inkscape-ctest.ps1) runs Inkscape's ctest suite in a build tree (build the tests first with `build-inkscape.ps1 -Build -Target tests`). It puts ImageMagick and Git for Windows' `usr\bin` (bash and the POSIX tools of the CLI and rendering test scripts) on PATH for the run. Logs and a JUnit report go to `logs\inkscape-ctest\<preset>\`. Some CLI tests write the same output files and fail now and then when run in parallel; rerun failures with `-Jobs 1 -CtestArguments --rerun-failed`.
 
 ## GUI programs
 

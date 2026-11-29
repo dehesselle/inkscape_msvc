@@ -1,0 +1,92 @@
+<#
+.SYNOPSIS
+    Export the installed dependencies as a devlibs archive: a self-contained
+    vcpkg tree that Inkscape builds against without building anything.
+
+.DESCRIPTION
+    Runs "vcpkg export --x-all-installed --raw" on this repository's installed
+    tree (scripts\build-deps.ps1), which gives the installed tree of the
+    x64-windows triplet (debug and release variants, with their PDBs and the
+    host tools such as pkgconf and glib-compile-schemas) and vcpkg's CMake
+    toolchain file. Adds devlibs.json (what the archive was built from) and
+    packs <Name>.7z with a <Name>.7z.sha256 next to it into -OutputDir.
+
+    Devlibs must be built with the oldest supported toolset, Visual Studio
+    2022 (v143): the toolset that links must be at least as new as the one
+    that compiled the libraries. The script refuses other compilers.
+
+.EXAMPLE
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\export-devlibs.ps1
+#>
+[CmdletBinding()]
+param(
+    [string]$Name = ('inkscape-devlibs-msvc-x64-core-' + (Get-Date -Format 'yyyyMMdd')),
+    [string]$OutputDir,
+    [string]$InstallRoot,
+    [string]$VcpkgRoot = $(if ($env:VCPKG_ROOT) { $env:VCPKG_ROOT } else { 'C:\vcpkg' }),
+    [string]$SevenZip = 'C:\Program Files\7-Zip\7z.exe'
+)
+
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+if (-not $OutputDir) { $OutputDir = Join-Path $repo 'out' }
+if (-not $InstallRoot) { $InstallRoot = Join-Path $repo 'vcpkg_installed' }
+$vcpkg = Join-Path $VcpkgRoot 'vcpkg.exe'
+foreach ($tool in $vcpkg, $SevenZip) { if (-not (Test-Path $tool)) { throw "$tool not found." } }
+if (-not (Test-Path (Join-Path $InstallRoot 'x64-windows'))) { throw "No installed tree at $InstallRoot; run scripts\build-deps.ps1 first." }
+
+# The compiler vcpkg builds with (VsDevShell.ps1 picks the same installation).
+. (Join-Path $repo 'scripts\VsDevShell.ps1')
+Enter-InkscapeVsDevShell
+$compilerVersion = $env:VCToolsVersion
+if (-not $compilerVersion -or -not $compilerVersion.StartsWith('14.4')) {
+    throw "Devlibs must be built with Visual Studio 2022 (v143, MSVC 14.4x); the developer environment has MSVC '$compilerVersion'."
+}
+$vsVersion = $env:VSCMD_VER
+
+New-Item -ItemType Directory -Force $OutputDir | Out-Null
+$staging = Join-Path $OutputDir $Name
+$archive = Join-Path $OutputDir "$Name.7z"
+foreach ($old in $staging, $archive, "$archive.sha256") {
+    if (Test-Path $old) { Remove-Item -Recurse -Force $old }
+}
+
+Write-Host "==> vcpkg export into $staging"
+Push-Location $repo
+try {
+    & $vcpkg export --x-all-installed --raw "--output-dir=$OutputDir" "--output=$Name" "--x-install-root=$InstallRoot"
+    if ($LASTEXITCODE -ne 0) { throw "vcpkg export failed with exit code $LASTEXITCODE" }
+} finally {
+    Pop-Location
+}
+# The export's vcpkg.exe stays: the toolchain runs "vcpkg z-applocal" after
+# linking each executable and DLL to copy the DLLs it loads next to it.
+
+# What the archive was built from.
+$packages = Get-ChildItem (Join-Path $staging 'installed\vcpkg\info') -Filter '*.list' |
+    ForEach-Object { $_.BaseName } | Sort-Object
+$config = Get-Content -Raw (Join-Path $repo 'vcpkg-configuration.json') | ConvertFrom-Json
+$commit = & git -C $repo rev-parse HEAD 2>$null
+$info = [ordered]@{
+    name           = $Name
+    created        = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    inkscape_msvc  = $(if ($LASTEXITCODE -eq 0) { "$commit" } else { $null })
+    vcpkg_baseline = $config.'default-registry'.baseline
+    triplet        = 'x64-windows'
+    visual_studio  = $vsVersion
+    msvc           = $compilerVersion
+    packages       = @($packages)
+}
+$info | ConvertTo-Json | Set-Content -Path (Join-Path $staging 'devlibs.json') -Encoding Ascii
+
+Write-Host "==> packing $archive"
+& $SevenZip a -t7z -mx=5 -bso0 -bsp0 $archive $staging
+if ($LASTEXITCODE -ne 0) { throw "7-Zip failed with exit code $LASTEXITCODE" }
+$hash = (Get-FileHash -Algorithm SHA256 $archive).Hash
+Set-Content -Path "$archive.sha256" -Value "$hash  $Name.7z" -Encoding Ascii
+Remove-Item -Recurse -Force $staging
+
+$size = (Get-Item $archive).Length / 1MB
+Write-Host ("{0} ({1:N0} MB, {2} packages, MSVC {3})" -f $archive, $size, $packages.Count, $compilerVersion)
+Write-Host "sha256 $hash"
+exit 0

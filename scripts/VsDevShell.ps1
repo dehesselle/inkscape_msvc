@@ -7,17 +7,18 @@
 .DESCRIPTION
     Uses the Visual Studio installation in VCPKG_VISUAL_STUDIO_PATH when set
     (bootstrap.ps1 points it at the pinned Build Tools, the same toolset vcpkg
-    builds with), otherwise the newest Visual Studio 2022 with the C++ tools.
+    builds with), otherwise the newest Visual Studio 2022 or 2026 with the C++
+    tools.
 #>
 
 function Enter-InkscapeVsDevShell {
-    param([string]$VersionRange = '[17.0,18.0)')
+    param([string]$VersionRange = '[17.0,19.0)')
     if ($env:VSCMD_VER) { return }   # already inside a developer environment
     $vs = $env:VCPKG_VISUAL_STUDIO_PATH
     if (-not $vs) {
         $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
         if (-not (Test-Path $vswhere)) { throw 'vswhere.exe not found; is Visual Studio installed?' }
-        $vs = & $vswhere -version $VersionRange -products '*' `
+        $vs = & $vswhere -version $VersionRange -products '*' -latest `
             -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath |
             Select-Object -First 1
     }

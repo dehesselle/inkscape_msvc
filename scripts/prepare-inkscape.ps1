@@ -59,12 +59,14 @@ function Get-SeriesCommit([string]$Dir, [string]$Base, [string[]]$Patches) {
     $wt = Join-Path $env:TEMP ('inkscape-am-' + [guid]::NewGuid().ToString('N'))
     Invoke-Git $Dir worktree add --detach --quiet $wt $Base | Out-Null
     try {
-        # Fixed committer data: the same series gives the same commit id.
+        # Fixed committer data: the same series gives the same commit id. The
+        # date is that of the base commit, which Inkscape shows in its version
+        # string.
         # --keep-cr: some upstream files are committed with CRLF line endings,
         # and "git am" would otherwise strip the CR from the patch lines.
         $env:GIT_COMMITTER_NAME = 'inkscape_msvc'
         $env:GIT_COMMITTER_EMAIL = 'inkscape_msvc@invalid'
-        $env:GIT_COMMITTER_DATE = '2000-01-01T00:00:00Z'
+        $env:GIT_COMMITTER_DATE = (Invoke-Git $Dir show -s --format=%cI $Base)
         & git -C $wt -c core.autocrlf=false am --quiet --keep-cr @Patches
         if ($LASTEXITCODE -ne 0) {
             Invoke-GitQuiet $wt am --abort

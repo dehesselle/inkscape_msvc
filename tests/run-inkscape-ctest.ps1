@@ -3,9 +3,9 @@
     Run Inkscape's ctest suite in a build tree.
 
 .DESCRIPTION
-    Enters the MSVC developer environment (for ctest), points fontconfig at
-    vcpkg's configuration (DESIGN principle 10: build trees have no
-    ..\etc\fonts next to the fontconfig DLL) and runs ctest. The ctest output
+    Enters the MSVC developer environment (for ctest) and runs ctest. The
+    build tree needs no environment of its own: it has the layout of an
+    install prefix (see DESIGN.md). The ctest output
     goes to <LogDir>\ctest.log, a JUnit report to <LogDir>\ctest.xml.
     Build the tests first: build-inkscape.ps1 -Build -Target tests.
 
@@ -29,7 +29,6 @@ param(
     [string]$LogDir,
     [int]$Jobs = [Environment]::ProcessorCount,
     [int]$TimeoutSeconds = 300,
-    [string]$Triplet = 'x64-windows',
     [string]$ImageMagickDir = 'C:\Program Files\ImageMagick',
     [string]$PosixToolsDir,
     [string[]]$CtestArguments = @()
@@ -43,7 +42,6 @@ New-Item -ItemType Directory -Force $LogDir | Out-Null
 
 . (Join-Path $repo 'scripts\VsDevShell.ps1')
 Enter-InkscapeVsDevShell
-$env:FONTCONFIG_PATH = Join-Path $repo "vcpkg_installed\$Triplet\etc\fonts"
 
 # The CLI and rendering tests are bash scripts that use POSIX tools (bash,
 # rm, sed, grep, file) and ImageMagick (compare, identify, convert, magick).

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sat, 28 Nov 2026 22:45:11 +0100
-Subject: [PATCH 20/29] libavoid: Use MFC's ASSERT only when asked for
+Subject: [PATCH 20/31] libavoid: Use MFC's ASSERT only when asked for
 
 Debug builds with MSVC included <afx.h> for MFC's ASSERT, which fails
 without MFC (C1083), and Inkscape doesn't use MFC. Use the standard

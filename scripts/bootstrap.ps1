@@ -267,6 +267,38 @@ function Install-VsProduct([string]$Product, [string]$VersionRange, [string]$Url
     return $vsPath
 }
 
+# Returns the cl.exe of the default MSVC toolset of a Visual Studio installation.
+function Get-VsCompiler([string]$VsPath) {
+    $versionFile = Join-Path $VsPath 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt'
+    if (-not (Test-Path $versionFile)) { return $null }
+    $msvc = (Get-Content -Raw $versionFile).Trim()
+    return (Join-Path $VsPath "VC\Tools\MSVC\$msvc\bin\Hostx64\x64\cl.exe")
+}
+
+# The installation VCPKG_VISUAL_STUDIO_PATH has to name for vcpkg to build
+# with the Build Tools' compiler. vcpkg drops every Visual Studio instance
+# whose version equals that of an instance it saw before, whatever its path,
+# and vswhere lists Community before the Build Tools. When both have the same
+# version, their compilers are the same binaries (checked here), so naming
+# the instance vcpkg keeps gives the same compiler and the same binary cache
+# keys.
+function Get-VcpkgVisualStudioPath([string]$BuildToolsPath) {
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    # ConvertFrom-Json of Windows PowerShell 5.1 passes an array on as one object.
+    $instances = @(& $vswhere -all -products '*' -format json | Out-String | ConvertFrom-Json | ForEach-Object { $_ })
+    $buildTools = $instances | Where-Object { $_.installationPath -eq $BuildToolsPath } | Select-Object -First 1
+    $kept = $instances | Where-Object { $_.installationVersion -eq $buildTools.installationVersion } | Select-Object -First 1
+    if ($kept.installationPath -eq $BuildToolsPath) { return $BuildToolsPath }
+    $ours = Get-VsCompiler $BuildToolsPath
+    $theirs = Get-VsCompiler $kept.installationPath
+    if (-not $theirs -or -not (Test-Path $theirs) -or
+        (Get-FileHash $ours).Hash -ne (Get-FileHash $theirs).Hash) {
+        throw "$($kept.installationPath) has the same version as the Build Tools ($($buildTools.installationVersion)) but a different compiler; vcpkg can't tell them apart."
+    }
+    Write-Host "    $($kept.installationPath) has the Build Tools' version $($buildTools.installationVersion) and the same compiler; vcpkg sees only that one, so it builds with it"
+    return $kept.installationPath
+}
+
 Write-Step "Visual Studio Build Tools $BuildToolsVersion (pinned compiler for vcpkg and builds)"
 $buildToolsPath = Install-VsProduct 'BuildTools' $BuildToolsVersionRange $BuildToolsUrl $BuildToolsSha256 $BuildToolsComponents
 
@@ -313,7 +345,7 @@ Set-MachineEnv 'VCPKG_DEFAULT_BINARY_CACHE' $BinaryCache
 Set-MachineEnv 'VCPKG_BINARY_SOURCES' "clear;files,$BinaryCache,readwrite"
 Set-MachineEnv 'VCPKG_DISABLE_METRICS' '1'
 # Build with the pinned Build Tools even when a newer Visual Studio is installed.
-Set-MachineEnv 'VCPKG_VISUAL_STUDIO_PATH' $buildToolsPath
+Set-MachineEnv 'VCPKG_VISUAL_STUDIO_PATH' (Get-VcpkgVisualStudioPath $buildToolsPath)
 Add-MachinePath $VcpkgRoot
 
 if ($AutologonPasswordFile) {

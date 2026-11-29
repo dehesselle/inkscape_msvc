@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sun, 29 Nov 2026 11:47:19 +0100
-Subject: [PATCH 23/29] Link drawing items into their parent with a base hook
+Subject: [PATCH 23/31] Link drawing items into their parent with a base hook
 
 Within the definition of a class that introduces a vtable pointer,
 MSVC evaluates a pointer to a data member as if the class had none,

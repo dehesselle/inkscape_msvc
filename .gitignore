@@ -10,3 +10,5 @@ work/
 vcpkg_installed/
 build/
 logs/
+out/
+devlibs/
