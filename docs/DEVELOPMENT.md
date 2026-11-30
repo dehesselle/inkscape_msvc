@@ -17,14 +17,13 @@ It installs:
 - Git, Python and 7-Zip at pinned versions. Inkscape's build runs Python scripts (found by CMake's FindPython3).
 - ImageMagick (portable, in `C:\Program Files\ImageMagick`, with `convert.exe` added) for Inkscape's CLI and rendering tests. It is not on PATH, because Windows has a `convert.exe` of its own.
 - Debugging Tools for Windows (in `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64`) from the Windows SDK installer. Building the dependencies needs their `srcsrv\srctool.exe`, which lists the source files of a PDB ([DESIGN.md](DESIGN.md), *Dependency sources*); `cdb.exe` gets stack traces of crashes over SSH, e.g. `cdb -g -G -c "g; kn 30; q" program.exe`.
-- vcpkg in `C:\ink-vcpkg`, checked out at the baseline from [vcpkg-configuration.json](../vcpkg-configuration.json).
+- vcpkg in `C:\ink-vcpkg`, checked out at the baseline from [vcpkg-configuration.json](../vcpkg-configuration.json). vcpkg keeps its downloads (sources and tools, among them its private MSYS2) in its default folder `C:\ink-vcpkg\downloads`, as on developer machines and in the CI.
 
 It sets these machine environment variables:
 
 | Variable | Value |
 | --- | --- |
 | `VCPKG_ROOT` | `C:\ink-vcpkg` |
-| `VCPKG_DOWNLOADS` | `C:\vcpkg-downloads` |
 | `VCPKG_DEFAULT_BINARY_CACHE` | `C:\vcpkg-cache` |
 | `VCPKG_BINARY_SOURCES` | `clear;files,C:\vcpkg-cache,readwrite` |
 | `VCPKG_VISUAL_STUDIO_PATH` | the Build Tools installation (or a Visual Studio of the same version, see below), so vcpkg ignores the newer Community toolset |

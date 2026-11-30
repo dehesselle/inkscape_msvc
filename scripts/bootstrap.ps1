@@ -9,8 +9,9 @@
     for the dependencies' sources, cdb for crash traces), ImageMagick (for
     Inkscape's tests; -NoTestTools skips it), clones vcpkg at the baseline
     from vcpkg-configuration.json into the fixed root C:\ink-vcpkg, and sets
-    up the vcpkg binary cache and download folders. Optionally configures autologon so
-    GUI programs can run in an interactive desktop session.
+    up the vcpkg binary cache. vcpkg keeps its downloads in its default
+    folder, C:\ink-vcpkg\downloads. Optionally configures autologon so GUI
+    programs can run in an interactive desktop session.
 
     The script is idempotent: every step checks the current state first, and a
     second run reports "Changes: none".
@@ -32,7 +33,6 @@
 param(
     [string]$ConfigFile,
     [string]$BinaryCache = 'C:\vcpkg-cache',
-    [string]$Downloads = 'C:\vcpkg-downloads',
     [string]$WorkRoot = 'C:\work',
     [string]$AutologonPasswordFile,
     [switch]$NoIde,
@@ -197,7 +197,7 @@ Write-Step 'Long path support'
 [void](Set-RegistryValue 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' 'LongPathsEnabled' 1 'DWord')
 
 Write-Step 'Folders'
-foreach ($dir in @($WorkRoot, (Join-Path $WorkRoot 'logs'), $BinaryCache, $Downloads)) {
+foreach ($dir in @($WorkRoot, (Join-Path $WorkRoot 'logs'), $BinaryCache)) {
     if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force $dir | Out-Null; Add-Change "created $dir" }
     else { Write-Ok $dir }
 }
@@ -205,7 +205,7 @@ foreach ($dir in @($WorkRoot, (Join-Path $WorkRoot 'logs'), $BinaryCache, $Downl
 if (-not $SkipDefenderExclusions -and (Get-Command Add-MpPreference -ErrorAction SilentlyContinue)) {
     Write-Step 'Defender exclusions for build folders (large speedup for compilers)'
     $existing = @((Get-MpPreference).ExclusionPath)
-    foreach ($dir in @($WorkRoot, $VcpkgRoot, $BinaryCache, $Downloads)) {
+    foreach ($dir in @($WorkRoot, $VcpkgRoot, $BinaryCache)) {
         if ($existing -notcontains $dir) { Add-MpPreference -ExclusionPath $dir; Add-Change "Defender exclusion $dir" }
         else { Write-Ok "Defender excludes $dir" }
     }
@@ -369,7 +369,6 @@ if (-not (Test-Path $vcpkgExe) -or -not (Test-Path $toolStamp) -or (Get-Content 
 
 Write-Step 'vcpkg environment'
 Set-MachineEnv 'VCPKG_ROOT' $VcpkgRoot
-Set-MachineEnv 'VCPKG_DOWNLOADS' $Downloads
 Set-MachineEnv 'VCPKG_DEFAULT_BINARY_CACHE' $BinaryCache
 Set-MachineEnv 'VCPKG_BINARY_SOURCES' "clear;files,$BinaryCache,readwrite"
 Set-MachineEnv 'VCPKG_DISABLE_METRICS' '1'

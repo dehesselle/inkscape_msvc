@@ -47,9 +47,9 @@ The same on all six machines:
 | What | Size |
 | --- | ---: |
 | binary cache (`C:\vcpkg-cache`, 173 packages) | 737 MiB |
-| downloads (`C:\vcpkg-downloads`, sources and tools) | 2.1 GiB |
+| downloads (sources and tools; then `C:\vcpkg-downloads`, now `C:\ink-vcpkg\downloads`) | 2.1 GiB |
 | installed tree (`vcpkg_installed`) | 2.5 GiB, 23,589 files |
-| vcpkg root (`C:\ink-vcpkg`, buildtrees after the build) | 0.4 GiB |
+| vcpkg root (`C:\ink-vcpkg` without the downloads, buildtrees after the build) | 0.4 GiB |
 | Inkscape checkout with both build trees and their install prefixes | 11.3 GiB |
 | RelWithDebInfo build tree / Debug build tree | 5.5 GiB / 5.3 GiB |
 | install prefix RelWithDebInfo / Debug | 506 MiB / 624 MiB |

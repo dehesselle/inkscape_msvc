@@ -74,7 +74,7 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts\bootstrap.ps1 -NoIde -NoTestTools -SkipDefenderExclusions
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # bootstrap.ps1 sets machine variables, which later steps don't see.
-          foreach ($name in 'VCPKG_ROOT', 'VCPKG_DOWNLOADS', 'VCPKG_DEFAULT_BINARY_CACHE', 'VCPKG_BINARY_SOURCES', 'VCPKG_DISABLE_METRICS', 'VCPKG_VISUAL_STUDIO_PATH') {
+          foreach ($name in 'VCPKG_ROOT', 'VCPKG_DEFAULT_BINARY_CACHE', 'VCPKG_BINARY_SOURCES', 'VCPKG_DISABLE_METRICS', 'VCPKG_VISUAL_STUDIO_PATH') {
               $value = [Environment]::GetEnvironmentVariable($name, 'Machine')
               Write-Host "$name=$value"
               Add-Content $env:GITHUB_ENV "$name=$value"
