@@ -35,7 +35,7 @@ env:
 
 jobs:
   devlibs:
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 360
     permissions:
       contents: read
@@ -184,7 +184,7 @@ jobs:
 
   inkscape:
     needs: devlibs
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 180
     permissions:
       contents: read

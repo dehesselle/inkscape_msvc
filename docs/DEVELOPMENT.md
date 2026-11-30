@@ -133,7 +133,7 @@ We build on Exoscale Windows devboxes and edit code locally. Our private justfil
 
 ## Continuous integration
 
-[.github/workflows/ci.yml](../.github/workflows/ci.yml) runs on GitHub's standard `windows-2022` runners (4 vCPUs) for pushes to `main`, pull requests, tags `v*` and manual runs. Changes to `docs/` and Markdown files alone don't start it. It has three jobs:
+[.github/workflows/ci.yml](../.github/workflows/ci.yml) runs on GitHub's standard `windows-2025` runners (4 vCPUs; Windows Server 2025, whose own `tar` reads 7z as `setup-dev.ps1` needs, with Visual Studio 2022 Enterprise) for pushes to `main`, pull requests, tags `v*` and manual runs. Changes to `docs/` and Markdown files alone don't start it. It has three jobs:
 
 1. **devlibs** builds the dependencies with all features and exports them (`export-devlibs.ps1`), as the artifact `devlibs`. It first runs `bootstrap.ps1 -NoIde -NoTestTools` for the pinned Build Tools (DESIGN principles 7 and 8) and a vcpkg clone at the baseline in `C:\ink-vcpkg`, and copies the machine variables bootstrap sets into the job's environment.
 2. **inkscape** builds `msvc-debug` and `msvc-relwithdebinfo` in parallel with the runner's own Visual Studio 2022, as a developer would: `setup-dev.ps1 -Devlibs` with the job's archive, `build-inkscape.ps1 -Build -Install`, then `tests\run-inkscape-smoke.ps1` on the prefix. The prefixes are uploaded as the artifacts `inkscape-<preset>` (14 days) and are not released.
