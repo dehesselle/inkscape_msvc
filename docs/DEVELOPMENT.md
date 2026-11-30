@@ -90,6 +90,14 @@ To change a patch, edit the maintainer working copy `work\inkscape` (gitignored)
 2. Run `scripts\export-patches.ps1` (defaults to `work\inkscape`). It rewrites `patches\inkscape` and refuses superproject commits that change submodule pointers.
 3. Commit this repository and run `prepare-inkscape.ps1` on the build machine.
 
+## Packaging Inkscape
+
+```powershell
+scripts\package-inkscape.ps1 -BuildDir C:\work\inkscape\build\msvc-relwithdebinfo [-Name <name>] [-OutputDir <dir>] [-Fast]
+```
+
+[scripts/package-inkscape.ps1](../scripts/package-inkscape.ps1) makes the portable archive of a release build (`build-inkscape.ps1 -Build` first; Debug builds need Visual C++'s debug runtime, which isn't redistributable): it runs `cmake --install` into a fresh staging folder `out\package-staging\inkscape`, leaves out the development files (`include\`, `lib\cmake`, `lib\pkgconfig`, `lib\*.lib`), and packs `out\<name>.7z` with `<name>.7z.sha256`. The default name follows upstream's Windows archives with `-msvc` added, `inkscape-<version>_<date>_<commit>-msvc-x64`, from `inkscape --version` of the package. The archive holds the folder `inkscape`, needs nothing installed on the machine (the Visual C++ runtime is app-local), and has no PDBs. It compresses like upstream's `dist-win-7z` (`-mx9 -md512m -mfb256`, about 10 GB of memory); `-Fast` takes 7-Zip's default level. The install log goes to `logs\package-inkscape\install.log`.
+
 ## Testing Inkscape
 
 ```powershell

@@ -9,7 +9,9 @@
     (scripts\Features.ps1; default every feature of the manifest):
 
       pdf             tests\inkscape-smoke\shapes.svg to PDF with cairo and
-                      with CapyPDF, and both PDFs back to PNG (poppler)
+                      with CapyPDF, and both PDFs back to PNG (poppler);
+                      the Japanese text of tests\inkscape-features\
+                      cjk-cmap.pdf imports (poppler-data)
       raster          GraphicsMagick's Negate on an embedded red image gives
                       cyan; needs a window, so from session 0 (SSH) it runs
                       through scripts\gui-smoke.ps1 in the interactive session
@@ -98,6 +100,16 @@ if ($Features -contains 'pdf') {
                 Test-Png "pdf-import-$($exporter.Name)" $png
             }
         }
+    }
+    # Japanese text in a font that the PDF doesn't embed, encoded with a
+    # predefined CMap (UniJIS-UCS2-H): poppler reads it only with the CMap and
+    # the Adobe-Japan1 cidToUnicode file of poppler-data. "keep" leaves it as
+    # text instead of drawing it.
+    $cjkSvg = Join-Path $OutDir 'pdf-cjk.svg'
+    if (Convert-File 'pdf-import-cjk' (Join-Path $samples 'cjk-cmap.pdf') $cjkSvg @('--pdf-font-strategy=keep', '--export-plain-svg')) {
+        $content = [IO.File]::ReadAllText($cjkSvg, [Text.Encoding]::UTF8)
+        $found = @(0x65E5, 0x672C, 0x8A9E | Where-Object { $content.Contains([string][char]$_) }).Count
+        Write-Result 'pdf-import-cjk' ($found -eq 3) "$found of 3 characters of the text"
     }
 }
 

@@ -50,7 +50,7 @@ Inkscape's optional features are vcpkg manifest features of this repository ([vc
 
 | Feature | What it adds | Inkscape options |
 | --- | --- | --- |
-| `pdf` | PDF import (poppler) and the CapyPDF export | `WITH_POPPLER`, `ENABLE_POPPLER_CAIRO`, `WITH_CAPYPDF` |
+| `pdf` | PDF import (poppler, with the data files of `poppler-data` for text in fonts that a PDF doesn't embed) and the CapyPDF export | `WITH_POPPLER`, `ENABLE_POPPLER_CAIRO`, `WITH_CAPYPDF` |
 | `librevenge` | Import of WordPerfect Graphics, Visio and CorelDRAW files | `WITH_LIBWPG`, `WITH_LIBVISIO`, `WITH_LIBCDR` |
 | `raster` | *Extensions > Raster* (GraphicsMagick) | `WITH_GRAPHICS_MAGICK` |
 | `gtksourceview` | Syntax highlighting in the XML editor | `WITH_GSOURCEVIEW` |

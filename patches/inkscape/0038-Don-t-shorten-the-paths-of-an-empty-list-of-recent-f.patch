@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Mon, 30 Nov 2026 01:44:16 +0100
-Subject: [PATCH 38/38] Don't shorten the paths of an empty list of recent
+Subject: [PATCH 38/40] Don't shorten the paths of an empty list of recent
  files
 
 getShortenedPathMap() loops while its iterator isn't copy.end() - 1.

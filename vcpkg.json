@@ -107,7 +107,7 @@
   ],
   "features": {
     "pdf": {
-      "description": "PDF import (poppler) and export (CapyPDF, Inkscape's internal copy)",
+      "description": "PDF import (poppler, with poppler-data for text in fonts a PDF does not embed) and export (CapyPDF, Inkscape's internal copy)",
       "$inkscape-options": [
         "WITH_POPPLER",
         "ENABLE_POPPLER_CAIRO",
@@ -122,7 +122,8 @@
             "glib",
             "private-api"
           ]
-        }
+        },
+        "poppler-data"
       ]
     },
     "librevenge": {
