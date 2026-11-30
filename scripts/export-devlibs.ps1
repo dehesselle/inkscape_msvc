@@ -17,6 +17,11 @@
     script checks that the dependencies of each feature are installed. The
     default name says "core" when there are no features.
 
+    Each package carries the sources that its PDBs name, in
+    share\<port>\pdb-sources.tar.xz (triplets\pdb-sources.cmake); the script
+    reports their size and the packages with PDBs but no sources.
+    scripts\setup-dev.ps1 unpacks them into C:\ink-vcpkg\buildtrees.
+
     Devlibs must be built with the oldest supported toolset, Visual Studio
     2022 (v143): the toolset that links must be at least as new as the one
     that compiled the libraries. The script refuses other compilers.
@@ -30,12 +35,13 @@ param(
     [string[]]$Features = @('all'),
     [string]$OutputDir,
     [string]$InstallRoot,
-    [string]$VcpkgRoot = $(if ($env:VCPKG_ROOT) { $env:VCPKG_ROOT } else { 'C:\vcpkg' }),
     [string]$SevenZip = 'C:\Program Files\7-Zip\7z.exe'
 )
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+. (Join-Path $repo 'scripts\VcpkgRoot.ps1')
+$VcpkgRoot = $InkVcpkgRoot
 if (-not $OutputDir) { $OutputDir = Join-Path $repo 'out' }
 if (-not $InstallRoot) { $InstallRoot = Join-Path $repo 'vcpkg_installed' }
 $vcpkg = Join-Path $VcpkgRoot 'vcpkg.exe'
@@ -79,8 +85,22 @@ try {
 # linking each executable and DLL to copy the DLLs it loads next to it.
 
 # What the archive was built from.
-$packages = Get-ChildItem (Join-Path $staging 'installed\vcpkg\info') -Filter '*.list' |
-    ForEach-Object { $_.BaseName } | Sort-Object
+$lists = @(Get-ChildItem (Join-Path $staging 'installed\vcpkg\info') -Filter '*.list' | Sort-Object Name)
+$packages = $lists | ForEach-Object { $_.BaseName }
+
+# The sources of the packages' PDBs (triplets\pdb-sources.cmake), which
+# setup-dev.ps1 unpacks into C:\ink-vcpkg\buildtrees.
+$withSources = @()
+$withoutSources = @()
+foreach ($list in $lists) {
+    $files = Get-Content $list.FullName
+    if (-not ($files | Where-Object { $_ -like '*.pdb' })) { continue }
+    $port = $list.BaseName.Split('_')[0]
+    if ($files -contains "x64-windows/share/$port/pdb-sources.tar.xz") { $withSources += $port } else { $withoutSources += $port }
+}
+$sourcesSize = (Get-ChildItem (Join-Path $staging 'installed\x64-windows\share\*\pdb-sources.tar.xz') | Measure-Object Length -Sum).Sum
+Write-Host ('    sources of {0} packages with PDBs: {1:N1} MB' -f $withSources.Count, ($sourcesSize / 1MB))
+if ($withoutSources.Count -gt 0) { Write-Host "    PDBs without sources: $($withoutSources -join ', ')" }
 $config = Get-Content -Raw (Join-Path $repo 'vcpkg-configuration.json') | ConvertFrom-Json
 $commit = & git -C $repo rev-parse HEAD 2>$null
 $info = [ordered]@{
@@ -92,6 +112,7 @@ $info = [ordered]@{
     visual_studio  = $vsVersion
     msvc           = $compilerVersion
     features       = @($Features)
+    vcpkg_root     = $VcpkgRoot
     packages       = @($packages)
 }
 $info | ConvertTo-Json | Set-Content -Path (Join-Path $staging 'devlibs.json') -Encoding Ascii

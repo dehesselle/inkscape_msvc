@@ -13,7 +13,7 @@
     adds it to .git\info\exclude).
 
     The dependencies come from one of two places:
-    - from source (default): the toolchain of the vcpkg clone in -VcpkgRoot
+    - from source (default): the toolchain of the vcpkg clone in C:\ink-vcpkg
       installs this repository's manifest into -InstallRoot on the first
       configure (vcpkg manifest mode);
     - devlibs (-Devlibs): an unpacked devlibs archive
@@ -39,7 +39,6 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$InkscapeDir,
-    [string]$VcpkgRoot = $(if ($env:VCPKG_ROOT) { $env:VCPKG_ROOT } else { 'C:\vcpkg' }),
     [string]$InstallRoot,
     [string]$Devlibs,
     [string[]]$Features,
@@ -49,6 +48,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 . (Join-Path $repo 'scripts\Features.ps1')
+. (Join-Path $repo 'scripts\VcpkgRoot.ps1')
+$VcpkgRoot = $InkVcpkgRoot
 
 function ConvertTo-CMakePath([string]$Path) { return ([IO.Path]::GetFullPath($Path)).Replace('\', '/') }
 

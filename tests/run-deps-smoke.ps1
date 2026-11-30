@@ -12,12 +12,13 @@ param(
     [string]$InstallRoot,
     [string]$BuildRoot,
     [string]$Triplet = 'x64-windows',
-    [string[]]$Configurations = @('Debug', 'RelWithDebInfo'),
-    [string]$VcpkgRoot = $(if ($env:VCPKG_ROOT) { $env:VCPKG_ROOT } else { 'C:\vcpkg' })
+    [string[]]$Configurations = @('Debug', 'RelWithDebInfo')
 )
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+. (Join-Path $repo 'scripts\VcpkgRoot.ps1')
+$VcpkgRoot = $InkVcpkgRoot
 if (-not $InstallRoot) { $InstallRoot = Join-Path $repo 'vcpkg_installed' }
 if (-not $BuildRoot) { $BuildRoot = Join-Path $repo 'build\deps-smoke' }
 . (Join-Path $repo 'scripts\VsDevShell.ps1')

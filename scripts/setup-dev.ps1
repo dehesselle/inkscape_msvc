@@ -13,12 +13,14 @@
          without asking, -Version YYYY.MM.DD a given one.
        - -Devlibs: a devlibs archive (scripts\export-devlibs.ps1) as a .7z
          file, an https URL of one, or an unpacked devlibs folder.
-       - -FromSource: the vcpkg clone in -VcpkgRoot builds them from source
+       - -FromSource: the vcpkg clone in C:\ink-vcpkg builds them from source
          on the first configure (about an hour).
        An archive is checked against its .sha256 file and unpacked into
        -DevlibsDir. When the devlibs were built from a commit of this
        repository whose dependencies differ from the checkout's, the script
-       warns.
+       warns. The sources of the dependencies' PDBs are unpacked into
+       C:\ink-vcpkg\buildtrees, the paths the PDBs record, so the debugger
+       shows them (vcpkg builds keep them in its buildtrees there).
     3. Prepares the Inkscape checkout (scripts\prepare-inkscape.ps1): the
        pinned commit with the MSVC patch series, on branch msvc.
     4. Writes CMakeUserPresets.json (scripts\write-presets.ps1). -Features
@@ -48,7 +50,6 @@ param(
     [switch]$FromSource,
     [string]$Repository = 'dehesselle/inkscape_msvc',
     [string]$DevlibsDir,
-    [string]$VcpkgRoot = $(if ($env:VCPKG_ROOT) { $env:VCPKG_ROOT } else { 'C:\vcpkg' }),
     [string[]]$Features
 )
 
@@ -56,6 +57,8 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest is slow with a progress bar
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 $repo = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+. (Join-Path $repo 'scripts\VcpkgRoot.ps1')
+$VcpkgRoot = $InkVcpkgRoot
 if (-not $InkscapeDir) { $InkscapeDir = Join-Path (Split-Path -Parent $repo) 'inkscape' }
 if (-not $DevlibsDir) { $DevlibsDir = Join-Path $repo 'devlibs' }
 $sources = @(@($Version, $Latest.IsPresent, $Devlibs, $FromSource.IsPresent) | Where-Object { $_ })
@@ -207,10 +210,30 @@ if ($Devlibs) {
                 "$($changed -join ', '). The build may fail: use the devlibs release that matches this checkout (-Version), or -FromSource.")
         }
     }
+
+    # The sources of the dependencies' PDBs, at the paths the PDBs record.
+    $buildtrees = Join-Path $VcpkgRoot 'buildtrees'
+    $sourcesStamp = Join-Path $devlibsRoot 'pdb-sources.stamp'
+    if ((Test-Path $sourcesStamp) -and (Test-Path $buildtrees)) {
+        Write-Host "    dependency sources already in $buildtrees"
+    } else {
+        Write-Step "Dependency sources into $buildtrees"
+        try {
+            $count = Install-PdbSources (Join-Path $devlibsRoot 'installed\x64-windows')
+            if ($count -eq 0) {
+                Write-Host '    these devlibs carry no dependency sources'
+            } else {
+                Write-Host "    sources of $count packages"
+                Set-Content -Path $sourcesStamp -Value $buildtrees -Encoding Ascii
+            }
+        } catch {
+            Write-Warning "Could not place the dependency sources in ${buildtrees}: $($_.Exception.Message) The debugger will show 'Source Not Found' in the dependencies."
+        }
+    }
 } else {
     Write-Step "Dependencies from source with vcpkg in $VcpkgRoot"
     if (-not (Test-Path (Join-Path $VcpkgRoot 'scripts\buildsystems\vcpkg.cmake'))) {
-        throw "No vcpkg at $VcpkgRoot. Use devlibs (no -FromSource), or clone https://github.com/microsoft/vcpkg there (or pass -VcpkgRoot)."
+        throw "No vcpkg at $VcpkgRoot. Use devlibs (no -FromSource), or clone https://github.com/microsoft/vcpkg there; builds from source need vcpkg in exactly that folder."
     }
     Write-Host '    the first configure builds them (about an hour)'
 }
@@ -219,7 +242,7 @@ Write-Step "Inkscape in $InkscapeDir"
 & (Join-Path $repo 'scripts\prepare-inkscape.ps1') -InkscapeDir $InkscapeDir
 
 Write-Step 'CMakeUserPresets.json'
-$presetArgs = @{ InkscapeDir = $InkscapeDir; VcpkgRoot = $VcpkgRoot }
+$presetArgs = @{ InkscapeDir = $InkscapeDir }
 if ($devlibsRoot) { $presetArgs.Devlibs = $devlibsRoot }
 if ($PSBoundParameters.ContainsKey('Features')) { $presetArgs.Features = $Features }
 & (Join-Path $repo 'scripts\write-presets.ps1') @presetArgs

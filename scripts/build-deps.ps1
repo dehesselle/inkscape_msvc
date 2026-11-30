@@ -3,8 +3,10 @@
     Build and install Inkscape's dependencies from this repository's vcpkg manifest.
 
 .DESCRIPTION
-    Runs vcpkg in manifest mode for the given triplet and manifest features.
-    The full vcpkg output goes to <LogDir>\vcpkg-install.log. If a port fails,
+    Runs vcpkg in manifest mode for the given triplet and manifest features,
+    with the vcpkg in C:\ink-vcpkg (scripts\bootstrap.ps1); the overlay
+    triplet refuses to build anywhere else. The full vcpkg output goes to
+    <LogDir>\vcpkg-install.log. If a port fails,
     its build logs are copied from vcpkg's buildtrees to <LogDir>\buildtrees.
 
 .PARAMETER Features
@@ -20,12 +22,13 @@ param(
     [string]$Triplet = 'x64-windows',
     [string[]]$Features = @('all'),
     [string]$InstallRoot,
-    [string]$LogDir,
-    [string]$VcpkgRoot = $(if ($env:VCPKG_ROOT) { $env:VCPKG_ROOT } else { 'C:\vcpkg' })
+    [string]$LogDir
 )
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+. (Join-Path $repo 'scripts\VcpkgRoot.ps1')
+$VcpkgRoot = $InkVcpkgRoot
 if (-not $InstallRoot) { $InstallRoot = Join-Path $repo 'vcpkg_installed' }
 if (-not $LogDir) { $LogDir = Join-Path $repo ('logs\deps-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
 New-Item -ItemType Directory -Force $LogDir | Out-Null

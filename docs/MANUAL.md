@@ -8,6 +8,7 @@ This document is for developers who want to build, run and debug Inkscape on Win
 - Visual Studio 2022 or 2026 (Community is enough) with the workload *Desktop development with C++*. It brings the MSVC compiler, the C++ CMake tools and the Windows SDK.
 - [Git](https://git-scm.com) and [Python 3](https://www.python.org) on `PATH`. Inkscape's build runs Python scripts.
 - About 7 GB of disk besides Visual Studio: 1.4 GB for the unpacked devlibs, 2 GB for the checkout, and 3.3 GB for each build tree (Debug).
+- The folder `C:\ink-vcpkg`, which a normal user can create. The dependencies' debug information names their source files there, so `setup-dev.ps1` puts the sources there (about 420 MB, 20,000 files), and a vcpkg that builds the dependencies from source must be there too. Without it everything builds and runs, but the debugger shows *Source Not Found* in the dependencies.
 
 Microsoft Defender scans every file the compiler writes. Excluding the checkout from real-time scanning (or putting it on a Dev Drive) makes builds noticeably faster.
 
@@ -35,12 +36,13 @@ The script then:
 2. checks the archive against its `.sha256` file and unpacks it into `inkscape_msvc\devlibs\`
 3. clones Inkscape next to this repository (`..\inkscape`, or `-InkscapeDir`) and applies the MSVC patch series on branch `msvc`
 4. writes `CMakeUserPresets.json` and `.vs\launch.vs.json`
+5. unpacks the dependencies' sources into `C:\ink-vcpkg\buildtrees`, the paths their PDBs record (see [Debugging into the dependencies](#debugging-into-the-dependencies))
 
-It took 2 minutes on a fresh machine.
+It took 2.5 minutes on a fresh machine (8 cores).
 
 Devlibs belong to the commit of this repository they were built from (`devlibs.json` records it). When this checkout's dependencies (`vcpkg.json`, `vcpkg-configuration.json`, `ports\`) differ from that commit's, the script warns: the patch series may need dependencies that the devlibs lack. Then pick the release that matches your checkout, or build from source.
 
-With `-FromSource`, vcpkg builds the dependencies from source on the first configure (about an hour on 16 cores). That needs a vcpkg clone in `C:\vcpkg` or `-VcpkgRoot`. The `spelling` feature also needs the Visual Studio component *C++ Clang Compiler for Windows*: libspelling only compiles with GCC or Clang, so its port builds with clang-cl (in the MSVC ABI). A libspelling restored from a vcpkg binary cache doesn't need it, and neither do the devlibs.
+With `-FromSource`, vcpkg builds the dependencies from source on the first configure (about an hour on 16 cores). That needs a vcpkg clone in `C:\ink-vcpkg`, exactly there: the build of every port fails with vcpkg anywhere else (see [DESIGN.md](DESIGN.md), principle 13). The `spelling` feature also needs the Visual Studio component *C++ Clang Compiler for Windows*: libspelling only compiles with GCC or Clang, so its port builds with clang-cl (in the MSVC ABI). A libspelling restored from a vcpkg binary cache doesn't need it, and neither do the devlibs.
 
 ### Optional features
 
@@ -97,7 +99,7 @@ F5 starts Inkscape (the startup project). To pass arguments, set *Command Argume
 
 ### Debugging into the dependencies
 
-The devlibs contain the PDBs of all dependencies in both variants, and the build puts them next to the DLLs in `bin\` (as hard links, or copies when the devlibs are on another drive). So call stacks show the functions of GTK, gtkmm, GLib and the other libraries, and *Step Into* goes into them, for example from `set_resizable(true)` in `InkscapeWindow`'s constructor into `Gtk::Window::set_resizable`. The devlibs don't contain the dependencies' sources: there Visual Studio shows *window.cc not found* with the choice to browse to the file or to view the disassembly.
+The devlibs contain the PDBs of all dependencies in both variants, and the build puts them next to the DLLs in `bin\` (as hard links, or copies when the devlibs are on another drive). So call stacks show the functions of GTK, gtkmm, GLib and the other libraries, and *Step Into* goes into them, for example from `set_resizable(true)` in `InkscapeWindow`'s constructor into `Gtk::Window::set_resizable`. The sources are there too: each package of the devlibs carries the files its PDBs name (`share\<port>\pdb-sources.tar.xz`), and `setup-dev.ps1` unpacks them to the paths the PDBs record, below `C:\ink-vcpkg\buildtrees` (for gtkmm `C:\ink-vcpkg\buildtrees\gtkmm\src\<version>.clean\gtk\gtkmm\window.cc`). Visual Studio opens them without asking, and *Step Into* continues from gtkmm's `.cc` files into GTK's `.c` files. Generated files such as `config.h` are there as well. With `-FromSource`, vcpkg's own buildtrees in `C:\ink-vcpkg` have the sources of the packages it built on your machine; vcpkg keeps them unless told otherwise (`--clean-after-build`). Visual Studio only opens a file whose checksum matches the PDB's, so the sources must belong to the devlibs you build with: run `setup-dev.ps1` again after switching devlibs.
 
 ## Debug or RelWithDebInfo
 

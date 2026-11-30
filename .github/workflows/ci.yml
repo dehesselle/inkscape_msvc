@@ -51,7 +51,7 @@ jobs:
           if ($env:RELEASE -eq 'true' -and $env:GITHUB_REF_NAME -notmatch '^v\d{4}\.\d{2}\.\d{2}$') {
               throw "Release tags are vYYYY.MM.DD, not $env:GITHUB_REF_NAME."
           }
-          Add-Content $env:GITHUB_OUTPUT "hash=${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/build-deps.ps1', 'scripts/export-devlibs.ps1', 'scripts/Features.ps1', 'scripts/bootstrap.ps1', 'scripts/VsDevShell.ps1') }}"
+          Add-Content $env:GITHUB_OUTPUT "hash=${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'triplets/**', 'scripts/build-deps.ps1', 'scripts/export-devlibs.ps1', 'scripts/Features.ps1', 'scripts/bootstrap.ps1', 'scripts/VsDevShell.ps1', 'scripts/VcpkgRoot.ps1') }}"
 
       # Devlibs of the same inputs from an earlier run on main. Releases are
       # always exported anew, named after the tag.
@@ -71,7 +71,7 @@ jobs:
       - name: Bootstrap (pinned Build Tools, vcpkg)
         if: steps.devlibs-cache.outputs.cache-hit != 'true'
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\bootstrap.ps1 -NoIde -NoTestTools -SkipDefenderExclusions -VcpkgRoot C:\vcpkg-msvc
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\bootstrap.ps1 -NoIde -NoTestTools -SkipDefenderExclusions
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # bootstrap.ps1 sets machine variables, which later steps don't see.
           foreach ($name in 'VCPKG_ROOT', 'VCPKG_DOWNLOADS', 'VCPKG_DEFAULT_BINARY_CACHE', 'VCPKG_BINARY_SOURCES', 'VCPKG_DISABLE_METRICS', 'VCPKG_VISUAL_STUDIO_PATH') {

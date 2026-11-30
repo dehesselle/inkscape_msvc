@@ -16,20 +16,20 @@ It installs:
 - **Visual Studio 2022 Community** as the IDE, following its release channel (Microsoft offers no fixed-version Community bootstrapper), with the same components. `-NoIde` skips it. An installation that lacks a component of the list (one added later) gets it through the Visual Studio Installer's `modify`, which keeps its version.
 - Git, Python and 7-Zip at pinned versions. Inkscape's build runs Python scripts (found by CMake's FindPython3).
 - ImageMagick (portable, in `C:\Program Files\ImageMagick`, with `convert.exe` added) for Inkscape's CLI and rendering tests. It is not on PATH, because Windows has a `convert.exe` of its own.
-- Debugging Tools for Windows (`cdb.exe` in `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64`) from the Windows SDK installer, to get stack traces of crashes over SSH, e.g. `cdb -g -G -c "g; kn 30; q" program.exe`.
-- vcpkg in `C:\vcpkg`, checked out at the baseline from [vcpkg-configuration.json](../vcpkg-configuration.json).
+- Debugging Tools for Windows (in `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64`) from the Windows SDK installer. Building the dependencies needs their `srcsrv\srctool.exe`, which lists the source files of a PDB ([DESIGN.md](DESIGN.md), *Dependency sources*); `cdb.exe` gets stack traces of crashes over SSH, e.g. `cdb -g -G -c "g; kn 30; q" program.exe`.
+- vcpkg in `C:\ink-vcpkg`, checked out at the baseline from [vcpkg-configuration.json](../vcpkg-configuration.json).
 
 It sets these machine environment variables:
 
 | Variable | Value |
 | --- | --- |
-| `VCPKG_ROOT` | `C:\vcpkg` |
+| `VCPKG_ROOT` | `C:\ink-vcpkg` |
 | `VCPKG_DOWNLOADS` | `C:\vcpkg-downloads` |
 | `VCPKG_DEFAULT_BINARY_CACHE` | `C:\vcpkg-cache` |
 | `VCPKG_BINARY_SOURCES` | `clear;files,C:\vcpkg-cache,readwrite` |
 | `VCPKG_VISUAL_STUDIO_PATH` | the Build Tools installation (or a Visual Studio of the same version, see below), so vcpkg ignores the newer Community toolset |
 
-It also enables long paths and adds Defender exclusions for the build folders. `-NoTestTools` skips ImageMagick and the debuggers, which only the tests and crash traces need (the CI's devlibs job uses it). With `-AutologonPasswordFile <file>` it configures autologon, so GUI programs can be started in an interactive desktop session for screenshots. A second run reports `Changes: none`.
+It also enables long paths and adds Defender exclusions for the build folders. `-NoTestTools` skips ImageMagick, which only the tests need (the CI's devlibs job uses it). With `-AutologonPasswordFile <file>` it configures autologon, so GUI programs can be started in an interactive desktop session for screenshots. A second run reports `Changes: none`.
 
 The compiler hash in vcpkg's cache keys depends on the compiler binary, not its install path: a box with the same Build Tools version gets cache hits from another box's cache.
 
@@ -43,7 +43,7 @@ Visual Studio's developer environment sets `VCPKG_ROOT` to the copy of vcpkg bun
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-deps.ps1 [-Features <f1>,<f2>]
 ```
 
-[scripts/build-deps.ps1](../scripts/build-deps.ps1) runs vcpkg in manifest mode for `x64-windows` (debug and release) and installs into `vcpkg_installed\`, with every optional feature of the manifest (see [MANUAL.md](MANUAL.md#optional-features)) unless `-Features` names some (`core`: none). The vcpkg output goes to `logs\deps-<timestamp>\vcpkg-install.log` (or `-LogDir`). When a port fails, the logs of the failed port are copied from vcpkg's buildtrees into the same folder.
+[scripts/build-deps.ps1](../scripts/build-deps.ps1) runs vcpkg in manifest mode for `x64-windows` (debug and release) and installs into `vcpkg_installed\`, with every optional feature of the manifest (see [MANUAL.md](MANUAL.md#optional-features)) unless `-Features` names some (`core`: none). The vcpkg output goes to `logs\deps-<timestamp>\vcpkg-install.log` (or `-LogDir`). When a port fails, the logs of the failed port are copied from vcpkg's buildtrees into the same folder. vcpkg must be in `C:\ink-vcpkg` (DESIGN principle 13): the overlay triplet fails every port built anywhere else. After each portfile it packs the sources that the package's PDBs name into `share\<port>\pdb-sources.tar.xz` and logs `pdb-sources: <n> files, <size> KiB`.
 
 ### Python packages
 
@@ -61,7 +61,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\update-python-packag
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\export-devlibs.ps1 [-Name <name>] [-OutputDir <dir>]
 ```
 
-[scripts/export-devlibs.ps1](../scripts/export-devlibs.ps1) packs the installed dependencies (`build-deps.ps1` first) into `out\<name>.7z` with `<name>.7z.sha256`; the default name is `inkscape-devlibs-msvc-x64-<yyyyMMdd>` (with `-core` when it has no features). `-Features` (default: all) names the features it is exported with; the script checks that their packages are installed. It refuses to run with another compiler than Visual Studio 2022's (MSVC 14.4x, DESIGN principle 7). The archive holds vcpkg's export of the installed tree, including the export's `vcpkg.exe`, which the toolchain runs after linking (`vcpkg z-applocal`), and `devlibs.json` with the vcpkg baseline, the compiler, the features and the package list. Developers pass it to `setup-dev.ps1 -Devlibs` (see [MANUAL.md](MANUAL.md)); on a build machine, `build-inkscape.ps1 -Devlibs <unpacked folder>` builds against it.
+[scripts/export-devlibs.ps1](../scripts/export-devlibs.ps1) packs the installed dependencies (`build-deps.ps1` first) into `out\<name>.7z` with `<name>.7z.sha256`; the default name is `inkscape-devlibs-msvc-x64-<yyyyMMdd>` (with `-core` when it has no features). `-Features` (default: all) names the features it is exported with; the script checks that their packages are installed. It refuses to run with another compiler than Visual Studio 2022's (MSVC 14.4x, DESIGN principle 7). The archive holds vcpkg's export of the installed tree, including the export's `vcpkg.exe`, which the toolchain runs after linking (`vcpkg z-applocal`), and `devlibs.json` with the vcpkg baseline, the compiler, the features, the vcpkg root and the package list. Each package carries the sources its PDBs name (`share/<port>/pdb-sources.tar.xz`); the script reports their total size and any package with PDBs but no sources. Developers pass it to `setup-dev.ps1 -Devlibs` (see [MANUAL.md](MANUAL.md)); on a build machine, `build-inkscape.ps1 -Devlibs <unpacked folder>` builds against it.
 
 ## Testing the dependencies
 
@@ -135,7 +135,7 @@ We build on Exoscale Windows devboxes and edit code locally. Our private justfil
 
 [.github/workflows/ci.yml](../.github/workflows/ci.yml) runs on GitHub's standard `windows-2022` runners (4 vCPUs) for pushes to `main`, pull requests, tags `v*` and manual runs. Changes to `docs/` and Markdown files alone don't start it. It has three jobs:
 
-1. **devlibs** builds the dependencies with all features and exports them (`export-devlibs.ps1`), as the artifact `devlibs`. It first runs `bootstrap.ps1 -NoIde -NoTestTools` for the pinned Build Tools (DESIGN principles 7 and 8) and a vcpkg clone at the baseline in `C:\vcpkg-msvc`, and copies the machine variables bootstrap sets into the job's environment.
+1. **devlibs** builds the dependencies with all features and exports them (`export-devlibs.ps1`), as the artifact `devlibs`. It first runs `bootstrap.ps1 -NoIde -NoTestTools` for the pinned Build Tools (DESIGN principles 7 and 8) and a vcpkg clone at the baseline in `C:\ink-vcpkg`, and copies the machine variables bootstrap sets into the job's environment.
 2. **inkscape** builds `msvc-debug` and `msvc-relwithdebinfo` in parallel with the runner's own Visual Studio 2022, as a developer would: `setup-dev.ps1 -Devlibs` with the job's archive, `build-inkscape.ps1 -Build -Install`, then `tests\run-inkscape-smoke.ps1` on the prefix. The prefixes are uploaded as the artifacts `inkscape-<preset>` (14 days) and are not released.
 3. **release** runs for tags `vYYYY.MM.DD` only, and only when both Inkscape builds passed. It publishes the devlibs archive and its `.sha256` as the GitHub release `vYYYY.MM.DD`, which `setup-dev.ps1` lists (see [MANUAL.md](MANUAL.md#setting-up)). The archive is named `inkscape-devlibs-msvc-x64-YYYYMMDD` after the tag.
 

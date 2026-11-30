@@ -5,10 +5,11 @@
 .DESCRIPTION
     Installs Visual Studio 2022 Build Tools at a pinned version (the compiler
     used by vcpkg and our builds), Visual Studio 2022 Community as IDE (unless
-    -NoIde), Git, Python, 7-Zip, ImageMagick and cdb (for Inkscape's tests
-    and crash traces; -NoTestTools skips them), clones vcpkg at the baseline
-    from vcpkg-configuration.json, and sets up the vcpkg binary cache and
-    download folders. Optionally configures autologon so
+    -NoIde), Git, Python, 7-Zip, the Debugging Tools for Windows (srctool
+    for the dependencies' sources, cdb for crash traces), ImageMagick (for
+    Inkscape's tests; -NoTestTools skips it), clones vcpkg at the baseline
+    from vcpkg-configuration.json into the fixed root C:\ink-vcpkg, and sets
+    up the vcpkg binary cache and download folders. Optionally configures autologon so
     GUI programs can run in an interactive desktop session.
 
     The script is idempotent: every step checks the current state first, and a
@@ -30,7 +31,6 @@
 [CmdletBinding()]
 param(
     [string]$ConfigFile,
-    [string]$VcpkgRoot = 'C:\vcpkg',
     [string]$BinaryCache = 'C:\vcpkg-cache',
     [string]$Downloads = 'C:\vcpkg-downloads',
     [string]$WorkRoot = 'C:\work',
@@ -41,6 +41,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# The fixed vcpkg root (docs/DESIGN.md): the dependencies' PDBs record their
+# source paths below it, and developers get the sources at those paths.
+$VcpkgRoot = 'C:\ink-vcpkg'
 $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest is very slow with a progress bar in PS 5.1
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
@@ -79,8 +82,9 @@ $BuildToolsComponents   = @(
     'Microsoft.VisualStudio.Component.Windows11SDK.26100',
     'Microsoft.VisualStudio.Component.VC.Llvm.Clang'
 )
-# Debugging Tools for Windows (cdb.exe) from the Windows SDK installer, for
-# stack traces of crashes over SSH. Source: https://learn.microsoft.com/windows/apps/windows-sdk/downloads
+# Debugging Tools for Windows from the Windows SDK installer: srctool.exe lists
+# the source files that the dependencies' PDBs name (triplets\pdb-sources.cmake),
+# cdb.exe gives stack traces of crashes over SSH. Source: https://learn.microsoft.com/windows/apps/windows-sdk/downloads
 $DebuggersVersion       = '10.0.26100.9457'
 $DebuggersUrl           = 'https://go.microsoft.com/fwlink/?linkid=2382321'
 $DebuggersSha256        = 'B0BDBAD38AE74C40CCAE8CDBCF229807627FBA2BC3100BE28301C4BA884F755E'
@@ -325,16 +329,16 @@ function Get-VcpkgVisualStudioPath([string]$BuildToolsPath) {
 Write-Step "Visual Studio Build Tools $BuildToolsVersion (pinned compiler for vcpkg and builds)"
 $buildToolsPath = Install-VsProduct 'BuildTools' $BuildToolsVersionRange $BuildToolsUrl $BuildToolsSha256 $BuildToolsComponents
 
-if (-not $NoTestTools) {
-    Write-Step "Debugging Tools for Windows $DebuggersVersion (cdb)"
-    $cdbHave = if (Test-Path $CdbExe) { (Get-Item $CdbExe).VersionInfo.ProductVersion } else { '' }
-    if ($cdbHave -ne $DebuggersVersion) {
-        $installer = Get-Download $DebuggersUrl $DebuggersSha256 'winsdksetup.exe'
-        [void](Start-Installer $installer @('/features', 'OptionId.WindowsDesktopDebuggers', '/quiet', '/norestart'))
-        if (-not (Test-Path $CdbExe)) { throw "Windows SDK debuggers installed, but $CdbExe is missing." }
-        Add-Change "installed Debugging Tools for Windows $DebuggersVersion"
-    } else { Write-Ok "cdb $cdbHave" }
-}
+Write-Step "Debugging Tools for Windows $DebuggersVersion (srctool, cdb)"
+$cdbHave = if (Test-Path $CdbExe) { (Get-Item $CdbExe).VersionInfo.ProductVersion } else { '' }
+if ($cdbHave -ne $DebuggersVersion) {
+    $installer = Get-Download $DebuggersUrl $DebuggersSha256 'winsdksetup.exe'
+    [void](Start-Installer $installer @('/features', 'OptionId.WindowsDesktopDebuggers', '/quiet', '/norestart'))
+    foreach ($tool in 'cdb.exe', 'srcsrv\srctool.exe') {
+        if (-not (Test-Path (Join-Path (Split-Path -Parent $CdbExe) $tool))) { throw "Windows SDK debuggers installed, but $tool is missing." }
+    }
+    Add-Change "installed Debugging Tools for Windows $DebuggersVersion"
+} else { Write-Ok "cdb $cdbHave" }
 
 if (-not $NoIde) {
     Write-Step 'Visual Studio 2022 Community (IDE)'
