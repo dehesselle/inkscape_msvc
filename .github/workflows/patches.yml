@@ -12,6 +12,7 @@ on:
       - 'patches/**'
       - 'inkscape.commit'
       - 'scripts/prepare-inkscape.ps1'
+      - 'scripts/lib/Native.ps1'
       - '.github/workflows/patches.yml'
   workflow_dispatch:
 

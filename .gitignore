@@ -2,7 +2,9 @@
 justfile
 .devbox/
 
-# Local Inkscape working copy and caches
+# The Inkscape checkout that setup.ps1 makes, the maintainer working copy
+# and caches
+/inkscape/
 work/
 .cache/
 

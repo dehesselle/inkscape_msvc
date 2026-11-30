@@ -63,7 +63,7 @@ if ($buildType -notin 'Release', 'RelWithDebInfo', 'MinSizeRel') {
 }
 
 # cmake, and dumpbin for the runtime dependencies of the install step.
-. (Join-Path $repo 'scripts\VsDevShell.ps1')
+. (Join-Path $repo 'scripts\lib\VisualStudio.ps1')
 Enter-InkscapeVsDevShell
 
 New-Item -ItemType Directory -Force $OutputDir, $LogDir | Out-Null

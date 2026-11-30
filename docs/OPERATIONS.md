@@ -18,11 +18,11 @@ A box that isn't needed any more is deleted. Its binary cache (`C:\vcpkg-cache`)
 
 ## Continuous integration
 
-[.github/workflows/ci.yml](../.github/workflows/ci.yml) runs on GitHub's standard `windows-2025` runners (4 vCPUs; Windows Server 2025, whose own `tar` reads 7z as `setup-dev.ps1` needs; the label gives the image `windows-2025-vs2026`, with Visual Studio 2026 Enterprise) for pushes to `main`, pull requests, tags `v*` and manual runs. Changes to `docs/` and Markdown files alone don't start it. It has three jobs:
+[.github/workflows/ci.yml](../.github/workflows/ci.yml) runs on GitHub's standard `windows-2025` runners (4 vCPUs; Windows Server 2025, whose own `tar` reads 7z as `setup.ps1` needs; the label gives the image `windows-2025-vs2026`, with Visual Studio 2026 Enterprise) for pushes to `main`, pull requests, tags `v*` and manual runs. Changes to `docs/` and Markdown files alone don't start it. It has three jobs:
 
 1. **devlibs** builds the dependencies with all features and exports them (`export-devlibs.ps1`), as the artifact `devlibs`. It first runs `bootstrap.ps1 -NoIde -NoTestTools` for the pinned Build Tools (DESIGN principles 7 and 8) and a vcpkg clone at the baseline in `C:\ink-vcpkg`, and copies the machine variables bootstrap sets into the job's environment.
-2. **inkscape** builds `msvc-debug` and `msvc-relwithdebinfo` in parallel with the runner's own Visual Studio (2026, against the devlibs of the pinned 2022 Build Tools), as a developer would: `setup-dev.ps1 -Devlibs` with the job's archive, `build-inkscape.ps1 -Build -Install`, then `tests\run-inkscape-smoke.ps1` on the prefix. The prefixes are uploaded as the artifacts `inkscape-<preset>` (14 days) and are not released.
-3. **release** runs for tags `vYYYY.MM.DD` only, and only when both Inkscape builds passed. It publishes the devlibs archive and its `.sha256` as the GitHub release `vYYYY.MM.DD`, which `setup-dev.ps1` lists (see [MANUAL.md](MANUAL.md#setting-up)). The archive is named `inkscape-devlibs-msvc-x64-YYYYMMDD` after the tag.
+2. **inkscape** builds `msvc-debug` and `msvc-relwithdebinfo` in parallel with the runner's own Visual Studio (2026, against the devlibs of the pinned 2022 Build Tools), as a developer would: `setup.ps1 -Yes -Devlibs` with the job's archive, then `build-inkscape.ps1 -Build -Install`, which keeps the devlibs that setup recorded in the presets, then `tests\run-inkscape-smoke.ps1` on the prefix. The prefixes are uploaded as the artifacts `inkscape-<preset>` (14 days) and are not released.
+3. **release** runs for tags `vYYYY.MM.DD` only, and only when both Inkscape builds passed. It publishes the devlibs archive and its `.sha256` as the GitHub release `vYYYY.MM.DD`, which `setup.ps1` lists (see [MANUAL.md](MANUAL.md#setting-up)). The archive is named `inkscape-devlibs-msvc-x64-YYYYMMDD` after the tag.
 
 A cold build of all dependencies on 4 vCPUs took 2 hours 58 minutes in the devlibs job. The build step stops after 300 minutes (GitHub's job limit is 6 hours), and the binary cache is saved with what was built, so re-running the job resumes from there.
 
@@ -30,7 +30,7 @@ ccache can't cache MSVC's `/Zi`, where all compilations of a target write one PD
 
 ### Nightly patch check
 
-[.github/workflows/patches.yml](../.github/workflows/patches.yml) applies the patch series to the current Inkscape master: `prepare-inkscape.ps1 -Commit <master>`, with each submodule series onto the submodule commit that master records. It builds nothing and takes a few minutes. It runs nightly, by hand, and on pushes to `main` that change `patches/`, `inkscape.commit` or `prepare-inkscape.ps1`. A failure means a patch no longer applies to master: time to bump the Inkscape commit ([DEVELOPMENT.md](DEVELOPMENT.md#inkscape-commit)). The apply step's log names the patch, and the run's summary shows how many commits master is ahead of the pinned commit. GitHub emails failed scheduled runs to whoever last changed the workflow's `cron` line, and disables scheduled workflows of a public repository after 60 days without activity.
+[.github/workflows/patches.yml](../.github/workflows/patches.yml) applies the patch series to the current Inkscape master: `prepare-inkscape.ps1 -Commit <master>`, with each submodule series onto the submodule commit that master records. It builds nothing and takes a few minutes. It runs nightly, by hand, and on pushes to `main` that change `patches/`, `inkscape.commit`, `prepare-inkscape.ps1` or the helpers it uses. A failure means a patch no longer applies to master: time to bump the Inkscape commit ([DEVELOPMENT.md](DEVELOPMENT.md#inkscape-commit)). The apply step's log names the patch, and the run's summary shows how many commits master is ahead of the pinned commit. GitHub emails failed scheduled runs to whoever last changed the workflow's `cron` line, and disables scheduled workflows of a public repository after 60 days without activity.
 
 ### Caches
 
@@ -46,6 +46,6 @@ All caches are saved on `main` only. Tags and pull requests read `main`'s caches
 
 A release is the devlibs archive of one commit of `main`, published by the CI. To release: push to `main`, wait for a green run, then `git tag vYYYY.MM.DD` on that commit and `git push origin vYYYY.MM.DD`. A tag that doesn't match the pattern fails at the first step. The release job builds nothing new: the devlibs export restores every package from the binary cache of that commit's run.
 
-Devlibs belong to the commit they were built from (`devlibs.json` records it), and `setup-dev.ps1` warns when a checkout's dependencies differ from that commit's. Release after every change to the dependencies (`vcpkg.json`, `vcpkg-configuration.json`, `ports/`, `triplets/`) that the patch series needs, so that a developer on the newest commit finds matching devlibs.
+Devlibs belong to the commit they were built from (`devlibs.json` records it), and `setup.ps1` warns when a checkout's dependencies differ from that commit's. Release after every change to the dependencies (`vcpkg.json`, `vcpkg-configuration.json`, `ports/`, `triplets/`) that the patch series needs, so that a developer on the newest commit finds matching devlibs.
 
 The portable Inkscape archive ([DEVELOPMENT.md](DEVELOPMENT.md#packaging-inkscape)) is not part of the CI yet; it is made on a build machine.

@@ -1,8 +1,14 @@
 <#
 .SYNOPSIS
-    Provision a Windows machine to build Inkscape and its dependencies with MSVC.
+    Provision a throwaway Windows build machine to build Inkscape and its
+    dependencies with MSVC. Not for a developer's workstation: use setup.ps1
+    there.
 
 .DESCRIPTION
+    It installs software and changes machine-wide settings: environment
+    variables (VCPKG_*), PATH, long paths, Defender exclusions and Git's
+    system configuration.
+
     Installs Visual Studio 2022 Build Tools at a pinned version (the compiler
     used by vcpkg and our builds), Visual Studio 2022 Community as IDE (unless
     -NoIde), Git, Python, 7-Zip, the Debugging Tools for Windows (srctool

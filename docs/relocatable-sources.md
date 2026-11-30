@@ -4,7 +4,7 @@ This document records an investigation: how the debugger could show the dependen
 
 ## The problem
 
-The PDBs of the dependencies record the absolute paths of their sources, below `C:\ink-vcpkg\buildtrees` of the machine that built them. The debugger opens a source file at that path, so today the sources must be there: `setup-dev.ps1` unpacks them to `C:\ink-vcpkg\buildtrees`, and builds from source must run vcpkg in `C:\ink-vcpkg`. Everything else (devlibs, checkout, build trees) can be anywhere.
+The PDBs of the dependencies record the absolute paths of their sources, below `C:\ink-vcpkg\buildtrees` of the machine that built them. The debugger opens a source file at that path, so today the sources must be there: `setup.ps1` unpacks them to `C:\ink-vcpkg\buildtrees`, and builds from source must run vcpkg in `C:\ink-vcpkg`. Everything else (devlibs, checkout, build trees) can be anywhere.
 
 ## Options
 
@@ -42,11 +42,11 @@ Results:
 ## What an implementation would take
 
 - **Indexing:** `export-devlibs.ps1` writes the stream into every PDB of the export after `vcpkg export`. Done there, it changes no package ABI and needs no rebuild; the Debugging Tools are already a requirement of build machines.
-- **Sources:** `setup-dev.ps1` unpacks them into a folder of the developer's choice (for example next to the devlibs) instead of `C:\ink-vcpkg\buildtrees`, and sets `INKSCAPE_VCPKG_SOURCES` for the user. Visual Studio has to be restarted to see a new variable.
+- **Sources:** `setup.ps1` unpacks them into a folder of the developer's choice (for example next to the devlibs) instead of `C:\ink-vcpkg\buildtrees`, and sets `INKSCAPE_VCPKG_SOURCES` for the user. Visual Studio has to be restarted to see a new variable.
 - **The option:** the developer turns on *Enable source server support* once. MANUAL.md would say so; a script could set it through Visual Studio's automation interface, but not without starting Visual Studio.
 - **Both ways at once:** the PDBs keep their original paths, so the fixed root keeps working without the option. The stream only matters where the recorded path doesn't exist.
 - **Builds from source** (`-FromSource`) record the developer's own paths, and vcpkg keeps its buildtrees, so with vcpkg in another root they would work as they are. What stops them is the triplet hook's hard stop (principle 13), which guards binary caches shared between machines: a package built elsewhere carries that machine's paths under the same ABI. Lifting the stop would need the hook to index every package when it is built, which changes every ABI once.
 
 ## Recommendation
 
-Keep the fixed root as the default: it needs no setting, and its only requirement is a folder in `C:\`. If developers ask for another location, add the source index to the devlibs as an additional way (export and `setup-dev.ps1 -SourcesDir`), which costs 20 seconds per export and one Visual Studio option for those who use it.
+Keep the fixed root as the default: it needs no setting, and its only requirement is a folder in `C:\`. If developers ask for another location, add the source index to the devlibs as an additional way (export and `setup.ps1 -SourcesDir`), which costs 20 seconds per export and one Visual Studio option for those who use it.

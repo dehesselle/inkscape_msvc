@@ -1,7 +1,6 @@
 <#
 .SYNOPSIS
-    Dot-source to get $InkVcpkgRoot, the fixed vcpkg root, and
-    Install-PdbSources.
+    The fixed vcpkg root and the dependencies' sources; dot-source this file.
 
 .DESCRIPTION
     The dependencies are built with vcpkg in C:\ink-vcpkg on every machine
@@ -14,6 +13,11 @@
 #>
 
 $InkVcpkgRoot = 'C:\ink-vcpkg'
+
+# The files that decide which dependencies a checkout of this repository
+# needs; devlibs fit a checkout whose files equal those of the commit they
+# were built from.
+$InkDependencyInputs = @('vcpkg.json', 'vcpkg-configuration.json', 'ports')
 
 # Unpack the pdb-sources.tar.xz of every package in a triplet folder of an
 # installed tree (for example <devlibs>\installed\x64-windows) into

@@ -1,6 +1,9 @@
 {
   "version": 6,
   "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "vendor": {
+@VENDOR@
+  },
   "configurePresets": [
     {
       "name": "msvc-base",

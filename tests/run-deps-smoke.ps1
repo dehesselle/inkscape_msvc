@@ -17,11 +17,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-. (Join-Path $repo 'scripts\VcpkgRoot.ps1')
+. (Join-Path $repo 'scripts\lib\Vcpkg.ps1')
 $VcpkgRoot = $InkVcpkgRoot
 if (-not $InstallRoot) { $InstallRoot = Join-Path $repo 'vcpkg_installed' }
 if (-not $BuildRoot) { $BuildRoot = Join-Path $repo 'build\deps-smoke' }
-. (Join-Path $repo 'scripts\VsDevShell.ps1')
+. (Join-Path $repo 'scripts\lib\VisualStudio.ps1')
 Enter-InkscapeVsDevShell
 
 function Invoke-Checked([string]$Exe, [string[]]$Arguments) {

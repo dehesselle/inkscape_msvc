@@ -2,54 +2,80 @@
 
 This document is for developers who want to build, run and debug Inkscape on Windows with Visual Studio.
 
-## Prerequisites
-
-- Windows x64. Tested on Windows Server 2025; `setup-dev.ps1` needs a Windows whose own `tar` reads 7z archives, which current Windows 11 does.
-- Visual Studio 2022 or 2026 (Community is enough) with the workload *Desktop development with C++*. It brings the MSVC compiler, the C++ CMake tools and the Windows SDK.
-- [Git](https://git-scm.com) and [Python 3](https://www.python.org) on `PATH`. Inkscape's build runs Python scripts.
-- About 7 GB of disk besides Visual Studio: 1.4 GB for the unpacked devlibs, 2 GB for the checkout, and 3.3 GB for each build tree (Debug).
-- The folder `C:\ink-vcpkg`, which a normal user can create. The dependencies' debug information names their source files there, so `setup-dev.ps1` puts the sources there (about 420 MB, 20,000 files), and a vcpkg that builds the dependencies from source must be there too. Without it everything builds and runs, but the debugger shows *Source Not Found* in the dependencies.
-
-Microsoft Defender scans every file the compiler writes. Excluding the checkout from real-time scanning (or putting it on a Dev Drive) makes builds noticeably faster.
-
 ## Setting up
 
-Clone this repository and run `setup-dev.ps1`:
+Clone this repository and run its setup, in a command prompt or PowerShell:
 
 ```powershell
 git clone https://github.com/dehesselle/inkscape_msvc.git
-powershell -ExecutionPolicy Bypass -File inkscape_msvc\scripts\setup-dev.ps1
+cd inkscape_msvc
+.\setup.cmd
 ```
 
-The script gets the prebuilt dependencies, the *devlibs*, from this repository's [releases](https://github.com/dehesselle/inkscape_msvc/releases). It lists the newest five (versions `YYYY.MM.DD`), and you pick one and confirm before it does anything. Other ways to choose:
+`setup.cmd` runs `setup.ps1` with Windows PowerShell; the execution policy is bypassed for that one run only. Setup works in three steps and changes nothing before you confirm:
 
-| Option | Devlibs |
+1. **Prerequisites.** It checks what it needs (see [below](#prerequisites)) and says how to fix what is missing. It installs nothing. `.\setup.cmd -Check` stops after this step.
+2. **Dependencies.** It asks where Inkscape's dependencies come from: a prebuilt release of them, the *devlibs*, from this repository's [releases](https://github.com/dehesselle/inkscape_msvc/releases), or a build from source. It proposes the newest release that matches your checkout of this repository.
+3. **Plan.** It lists everything it is going to do and where, and asks before it starts.
+
+```text
+==> Dependencies
+    1) prebuilt 2026.12.01    411 MB  (matches this checkout)
+    2) build from source with vcpkg (about 1.5 hours on 16 cores, on the first configure)
+    Select [1-2, Enter = 1]:
+
+==> Setup will
+    download inkscape-devlibs-msvc-x64-20261201.7z (411 MB) -> C:\src\inkscape_msvc\devlibs
+    check and unpack the devlibs (about 2.5 GB) -> C:\src\inkscape_msvc\devlibs\inkscape-devlibs-msvc-x64-20261201
+    unpack the dependencies' sources (about 420 MB, for the debugger) -> C:\ink-vcpkg\buildtrees
+    clone Inkscape (about 2 GB) -> C:\src\inkscape_msvc\inkscape, with the MSVC patches on branch msvc
+    write CMakeUserPresets.json and .vs\launch.vs.json in C:\src\inkscape_msvc\inkscape
+    and change nothing else: no administrator rights, environment variables, PATH, registry or installed software.
+    To remove everything later, delete C:\src\inkscape_msvc, C:\ink-vcpkg.
+    Proceed? [Y/n]:
+```
+
+It took 2.5 minutes on a fresh machine (8 cores). Then open `inkscape\` in Visual Studio ([below](#building-and-debugging-in-visual-studio)).
+
+### What setup writes
+
+| Where | What | Size |
+| --- | --- | ---: |
+| `devlibs\` in this clone | the devlibs archive and the unpacked devlibs | 3 GB |
+| `inkscape\` in this clone | the Inkscape checkout with the MSVC patches; later its build trees | 2 GB; 5.5 GB per build tree |
+| `C:\ink-vcpkg\buildtrees` | the dependencies' sources, at the paths their debug information records (see [Debugging into the dependencies](#debugging-into-the-dependencies)) | 420 MB |
+
+That is all: no administrator rights, environment variables, `PATH`, registry or installed software, and building with the devlibs writes nowhere else either (their `vcpkg.exe`, which runs at every link, has its telemetry switched off). Inkscape itself, when you run it, keeps its preferences in `%APPDATA%\inkscape` and a font cache in `%LOCALAPPDATA%\fontconfig`, as any Inkscape does. To remove everything, delete this clone and `C:\ink-vcpkg`. A build from source adds `vcpkg_installed\` in this clone (2.5 GB), vcpkg's downloads and build files in `C:\ink-vcpkg`, and vcpkg's binary cache in `%LOCALAPPDATA%\vcpkg\archives` (0.7 GB).
+
+### Prerequisites
+
+Setup checks them all; `.\setup.cmd -Check` only checks.
+
+- Windows x64 whose own `tar` reads 7z and xz archives: Windows 11 or Windows Server 2025.
+- [Git](https://git-scm.com/download/win) and [Python 3](https://www.python.org/downloads/windows/) on `PATH`. Inkscape's build runs Python scripts.
+- Visual Studio 2022 or 2026 (Community is enough) with the MSVC x64 build tools, the C++ CMake tools and a Windows SDK: the workload *Desktop development with C++*, or [.vsconfig](../.vsconfig) imported in the Visual Studio Installer (*More > Import configuration*). For an installation that lacks a component, setup prints the installer command that adds it.
+- About 12 GB of disk for the devlibs, the checkout and one build tree.
+
+A build from source also needs:
+
+- A vcpkg clone in `C:\ink-vcpkg`, exactly there, at the baseline of [vcpkg-configuration.json](../vcpkg-configuration.json). Setup prints the commands that make it. The dependencies' debug information names their sources below that folder, and every port refuses to build anywhere else ([DESIGN.md](DESIGN.md), principle 13); vcpkg's own scripts are part of every package's ABI, so a clone at another commit builds packages that differ from the tested ones.
+- The *Debugging Tools for Windows* from the [Windows SDK installer](https://learn.microsoft.com/windows/apps/windows-sdk/downloads) (select only them): after each package, the build lists the source files of its PDBs with their `srctool.exe`.
+- For the `spelling` feature, the Visual Studio component *C++ Clang Compiler for Windows*: libspelling only compiles with GCC or Clang, so its port builds with clang-cl.
+
+Microsoft Defender scans every file the compiler writes. Excluding this clone from real-time scanning (or putting it on a Dev Drive) makes builds noticeably faster; setup reminds you when real-time scanning is on.
+
+### Options
+
+| Option | Effect |
 | --- | --- |
-| `-Latest` | the newest release, without asking |
-| `-Version 2026.11.29` | that release, also one older than the newest five |
+| `-Check` | only check the prerequisites |
+| `-Yes` | take the default answers without asking |
+| `-Latest` | the newest devlibs release |
+| `-Version 2026.11.29` | that devlibs release, also one older than the five setup lists |
 | `-Devlibs <file, https URL or folder>` | a devlibs archive from elsewhere, such as one you exported yourself |
-| `-FromSource` | none: vcpkg builds the dependencies (see below) |
-
-The script then:
-
-1. checks the prerequisites
-2. checks the archive against its `.sha256` file and unpacks it into `inkscape_msvc\devlibs\`
-3. clones Inkscape next to this repository (`..\inkscape`, or `-InkscapeDir`) and applies the MSVC patch series on branch `msvc`
-4. writes `CMakeUserPresets.json` and `.vs\launch.vs.json`
-5. unpacks the dependencies' sources into `C:\ink-vcpkg\buildtrees`, the paths their PDBs record (see [Debugging into the dependencies](#debugging-into-the-dependencies))
-
-It took 2.5 minutes on a fresh machine (8 cores).
-
-Devlibs belong to the commit of this repository they were built from (`devlibs.json` records it). When this checkout's dependencies (`vcpkg.json`, `vcpkg-configuration.json`, `ports\`) differ from that commit's, the script warns: the patch series may need dependencies that the devlibs lack. Then pick the release that matches your checkout, or build from source.
-
-With `-FromSource`, vcpkg builds the dependencies from source on the first configure (1.5 hours on 16 cores with all features). That needs a vcpkg clone in `C:\ink-vcpkg`, exactly there: the build of every port fails with vcpkg anywhere else (see [DESIGN.md](DESIGN.md), principle 13). Check it out at the baseline that [vcpkg-configuration.json](../vcpkg-configuration.json) names, as the build machines do:
-
-```powershell
-git clone https://github.com/microsoft/vcpkg C:\ink-vcpkg
-git -C C:\ink-vcpkg checkout <baseline from vcpkg-configuration.json>
-```
-
-The port versions come from the baseline in any case, but vcpkg's own scripts come from the clone, and they are part of every package's ABI: a clone at a newer commit builds working packages that differ from the tested ones and from the devlibs, so no binary cache of ours serves it. `setup-dev.ps1` warns about it. It also needs the *Debugging Tools for Windows*: after each package, the build lists the source files of its PDBs with their `srctool.exe`, and fails without it. Visual Studio doesn't install them; get them from the [Windows SDK installer](https://learn.microsoft.com/windows/apps/windows-sdk/downloads) by selecting only *Debugging Tools for Windows* (they land in `C:\Program Files (x86)\Windows Kits\10\Debuggers`). The devlibs don't need them. The `spelling` feature also needs the Visual Studio component *C++ Clang Compiler for Windows*: libspelling only compiles with GCC or Clang, so its port builds with clang-cl (in the MSVC ABI). A libspelling restored from a vcpkg binary cache doesn't need it, and neither do the devlibs.
+| `-FromSource` | build the dependencies from source |
+| `-Features pdf,nls` | only these optional features (below); `core`: none |
+| `-InkscapeDir <folder>` | the Inkscape checkout somewhere else than `inkscape\` in this clone |
 
 ### Optional features
 
@@ -66,15 +92,25 @@ Inkscape's optional features are vcpkg manifest features of this repository ([vc
 | `nls` | The translated user interface | `WITH_NLS` |
 | `python` | Python extensions: Python 3.14 from python.org with the packages of the bundled extensions, and PyGObject for extensions with a GTK dialog | none (Python in `bin\`) |
 
-With devlibs you get the features they were built with (`devlibs.json` lists them; the releases have every feature). From source, `setup-dev.ps1` selects every feature; `-Features pdf,nls` selects some, `-Features core` none. The presets' description in Visual Studio names the selected features.
+With devlibs you get the features they were built with (`devlibs.json` lists them; the releases have every feature). From source, setup selects every feature; `-Features pdf,nls` selects some, `-Features core` none. Setup remembers the selection for its next run. The presets' description in Visual Studio names the selected features.
 
-Run `setup-dev.ps1` again after pulling this repository: it moves the checkout to the new patch series and only rewrites files that changed, so builds stay incremental. Your own commits on top of branch `msvc` are not kept, so work on a branch of your own.
+### Updating
+
+After `git pull` in this repository, run `.\setup.cmd` again. It moves the checkout to the new patch series and only rewrites files that changed, so builds stay incremental. It proposes the devlibs release that matches the pulled repository, or keeps building from source if you chose that before.
+
+Work on a branch of your own, based on branch `msvc`. Setup moves only `msvc` then, keeps your branch checked out, and prints the command that moves your branch onto the new series:
+
+```powershell
+git -C inkscape rebase --onto msvc <old msvc> <your branch>
+```
+
+For a merge request to Inkscape, take your commits without the MSVC patches: `git rebase --onto origin/master msvc <your branch>` on a copy of the branch.
 
 ## Building and debugging in Visual Studio
 
 ### Open Folder (CMake)
 
-1. *File > Open > Folder*, and pick the Inkscape checkout. Visual Studio reads the presets and configures (30 to 40 seconds with devlibs). If it doesn't configure on its own, start it with *Project > Configure Cache* (Visual Studio 2026 18.12 once didn't; in a later test on a fresh folder it did).
+1. *File > Open > Folder*, and pick `inkscape` in this clone, the Inkscape checkout. Visual Studio reads the presets and configures (30 to 40 seconds with devlibs). If it doesn't configure on its own, start it with *Project > Configure Cache* (Visual Studio 2026 18.12 once didn't; in a later test on a fresh folder it did).
 2. Pick the configure preset in the toolbar: `msvc-debug` or `msvc-relwithdebinfo` (see [below](#debug-or-relwithdebinfo)).
 3. Pick the startup item **Inkscape** (or **Inkview**) in the toolbar's list of startup items. The list also has every test program and the MSVC projects of a bundled library (adaptagrams' libavoid), and Visual Studio may preselect one of those (`libavoid.sln`, `2junctions.vcxproj`). It remembers your choice, but after a reconfigure it switched once to the plain target `inkscape.exe (bin\inkscape.exe)`, which starts without the arguments of the *Inkscape* entry.
 4. *Build > Build All*, or press F5, which builds what Inkscape needs and starts it in the debugger.
@@ -106,7 +142,7 @@ F5 starts Inkscape (the startup project). To pass arguments, set *Command Argume
 
 ### Debugging into the dependencies
 
-The devlibs contain the PDBs of all dependencies in both variants, and the build puts them next to the DLLs in `bin\` (as hard links, or copies when the devlibs are on another drive). So call stacks show the functions of GTK, gtkmm, GLib and the other libraries, and *Step Into* goes into them, for example from `set_resizable(true)` in `InkscapeWindow`'s constructor into `Gtk::Window::set_resizable`. The sources are there too: each package of the devlibs carries the files its PDBs name (`share\<port>\pdb-sources.tar.xz`), and `setup-dev.ps1` unpacks them to the paths the PDBs record, below `C:\ink-vcpkg\buildtrees` (for gtkmm `C:\ink-vcpkg\buildtrees\gtkmm\src\<version>.clean\gtk\gtkmm\window.cc`). Visual Studio opens them without asking, and *Step Into* continues from gtkmm's `.cc` files into GTK's `.c` files. Generated files such as `config.h` are there as well. With `-FromSource`, vcpkg's own buildtrees in `C:\ink-vcpkg` have the sources of the packages it built on your machine; vcpkg keeps them unless told otherwise (`--clean-after-build`). Visual Studio only opens a file whose checksum matches the PDB's, so the sources must belong to the devlibs you build with: run `setup-dev.ps1` again after switching devlibs.
+The devlibs contain the PDBs of all dependencies in both variants, and the build puts them next to the DLLs in `bin\` (as hard links, or copies when the devlibs are on another drive). So call stacks show the functions of GTK, gtkmm, GLib and the other libraries, and *Step Into* goes into them, for example from `set_resizable(true)` in `InkscapeWindow`'s constructor into `Gtk::Window::set_resizable`. The sources are there too: each package of the devlibs carries the files its PDBs name (`share\<port>\pdb-sources.tar.xz`), and `setup.cmd` unpacks them to the paths the PDBs record, below `C:\ink-vcpkg\buildtrees` (for gtkmm `C:\ink-vcpkg\buildtrees\gtkmm\src\<version>.clean\gtk\gtkmm\window.cc`). Visual Studio opens them without asking, and *Step Into* continues from gtkmm's `.cc` files into GTK's `.c` files. Generated files such as `config.h` are there as well. With `-FromSource`, vcpkg's own buildtrees in `C:\ink-vcpkg` have the sources of the packages it built on your machine; vcpkg keeps them unless told otherwise (`--clean-after-build`). Visual Studio only opens a file whose checksum matches the PDB's, so the sources must belong to the devlibs you build with: run `setup.cmd` again after switching devlibs.
 
 ## Debug or RelWithDebInfo
 

@@ -12,7 +12,7 @@
     packs <Name>.7z with a <Name>.7z.sha256 next to it into -OutputDir.
 
     devlibs.json records the optional features (-Features, default every
-    feature of the manifest; scripts\Features.ps1); scripts\write-presets.ps1
+    feature of the manifest; scripts\lib\Features.ps1); scripts\write-presets.ps1
     switches on their Inkscape options for builds against the devlibs. The
     script checks that the dependencies of each feature are installed. The
     default name says "core" when there are no features.
@@ -20,7 +20,7 @@
     Each package carries the sources that its PDBs name, in
     share\<port>\pdb-sources.tar.xz (triplets\pdb-sources.cmake); the script
     reports their size and the packages with PDBs but no sources.
-    scripts\setup-dev.ps1 unpacks them into C:\ink-vcpkg\buildtrees.
+    setup.ps1 unpacks them into C:\ink-vcpkg\buildtrees.
 
     Devlibs must be built with the oldest supported toolset, Visual Studio
     2022 (v143): the toolset that links must be at least as new as the one
@@ -40,7 +40,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-. (Join-Path $repo 'scripts\VcpkgRoot.ps1')
+. (Join-Path $repo 'scripts\lib\Vcpkg.ps1')
 $VcpkgRoot = $InkVcpkgRoot
 if (-not $OutputDir) { $OutputDir = Join-Path $repo 'out' }
 if (-not $InstallRoot) { $InstallRoot = Join-Path $repo 'vcpkg_installed' }
@@ -48,7 +48,7 @@ $vcpkg = Join-Path $VcpkgRoot 'vcpkg.exe'
 foreach ($tool in $vcpkg, $SevenZip) { if (-not (Test-Path $tool)) { throw "$tool not found." } }
 if (-not (Test-Path (Join-Path $InstallRoot 'x64-windows'))) { throw "No installed tree at $InstallRoot; run scripts\build-deps.ps1 first." }
 
-. (Join-Path $repo 'scripts\Features.ps1')
+. (Join-Path $repo 'scripts\lib\Features.ps1')
 $Features = Resolve-Features $repo $Features
 $installedFeatures = Get-InstalledFeatures $repo $InstallRoot
 $missing = @($Features | Where-Object { $installedFeatures -notcontains $_ })
@@ -57,8 +57,8 @@ if (-not $Name) {
     $Name = 'inkscape-devlibs-msvc-x64-' + $(if ($Features.Count -eq 0) { 'core-' } else { '' }) + (Get-Date -Format 'yyyyMMdd')
 }
 
-# The compiler vcpkg builds with (VsDevShell.ps1 picks the same installation).
-. (Join-Path $repo 'scripts\VsDevShell.ps1')
+# The compiler vcpkg builds with (lib\VisualStudio.ps1 picks the same installation).
+. (Join-Path $repo 'scripts\lib\VisualStudio.ps1')
 Enter-InkscapeVsDevShell
 $compilerVersion = $env:VCToolsVersion
 if (-not $compilerVersion -or -not $compilerVersion.StartsWith('14.4')) {
@@ -86,13 +86,16 @@ try {
 }
 # The export's vcpkg.exe stays: the toolchain runs "vcpkg z-applocal" after
 # linking each executable and DLL to copy the DLLs it loads next to it.
+# Without vcpkg.disable-metrics next to it, every such run sends telemetry
+# and writes %LOCALAPPDATA%\vcpkg and %TEMP%\vcpkg on the developer's machine.
+Set-Content -Path (Join-Path $staging 'vcpkg.disable-metrics') -Value '' -Encoding Ascii
 
 # What the archive was built from.
 $lists = @(Get-ChildItem (Join-Path $staging 'installed\vcpkg\info') -Filter '*.list' | Sort-Object Name)
 $packages = $lists | ForEach-Object { $_.BaseName }
 
 # The sources of the packages' PDBs (triplets\pdb-sources.cmake), which
-# setup-dev.ps1 unpacks into C:\ink-vcpkg\buildtrees.
+# setup.ps1 unpacks into C:\ink-vcpkg\buildtrees.
 $withSources = @()
 $withoutSources = @()
 foreach ($list in $lists) {

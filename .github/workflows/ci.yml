@@ -51,7 +51,7 @@ jobs:
           if ($env:RELEASE -eq 'true' -and $env:GITHUB_REF_NAME -notmatch '^v\d{4}\.\d{2}\.\d{2}$') {
               throw "Release tags are vYYYY.MM.DD, not $env:GITHUB_REF_NAME."
           }
-          Add-Content $env:GITHUB_OUTPUT "hash=${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'triplets/**', 'scripts/build-deps.ps1', 'scripts/export-devlibs.ps1', 'scripts/Features.ps1', 'scripts/bootstrap.ps1', 'scripts/VsDevShell.ps1', 'scripts/VcpkgRoot.ps1') }}"
+          Add-Content $env:GITHUB_OUTPUT "hash=${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'triplets/**', 'scripts/build-deps.ps1', 'scripts/export-devlibs.ps1', 'scripts/lib/**', 'scripts/bootstrap.ps1') }}"
 
       # Devlibs of the same inputs from an earlier run on main. Releases are
       # always exported anew, named after the tag.
@@ -228,11 +228,12 @@ jobs:
           key: ccache-${{ matrix.preset }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ccache-${{ matrix.preset }}-
 
-      # The developer's path: checks and unpacks the archive, prepares the
-      # Inkscape checkout and writes the presets.
-      - name: setup-dev.ps1
+      # The developer's path: checks the prerequisites, checks and unpacks
+      # the archive, prepares the Inkscape checkout and writes the presets,
+      # which record the devlibs for the build step.
+      - name: setup.ps1
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-dev.ps1 -Devlibs 'C:\ci\devlibs\${{ needs.devlibs.outputs.name }}.7z' -InkscapeDir $env:INKSCAPE_DIR
+          powershell -NoProfile -ExecutionPolicy Bypass -File setup.ps1 -Yes -Devlibs 'C:\ci\devlibs\${{ needs.devlibs.outputs.name }}.7z' -InkscapeDir $env:INKSCAPE_DIR
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # ccache can't cache MSVC's /Zi (a shared PDB per target); CMP0141
@@ -240,8 +241,7 @@ jobs:
       - name: Build and install
         run: |
           & $env:CCACHE_EXE --zero-stats | Out-Null
-          & .\scripts\build-inkscape.ps1 -InkscapeDir $env:INKSCAPE_DIR -Preset ${{ matrix.preset }} -Build -Install `
-              -Devlibs "$env:GITHUB_WORKSPACE\devlibs\${{ needs.devlibs.outputs.name }}" -LogDir logs\inkscape `
+          & .\scripts\build-inkscape.ps1 -InkscapeDir $env:INKSCAPE_DIR -Preset ${{ matrix.preset }} -Build -Install -LogDir logs\inkscape `
               -CMakeArguments @("-DCMAKE_C_COMPILER_LAUNCHER=$env:CCACHE_EXE", "-DCMAKE_CXX_COMPILER_LAUNCHER=$env:CCACHE_EXE",
                                 '-DCMAKE_POLICY_DEFAULT_CMP0141=NEW', '-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded')
           $code = $LASTEXITCODE
@@ -312,7 +312,7 @@ jobs:
             echo "- Features: $(jq -r '.features | if length == 0 then "none" else join(", ") end' info.json)"
             echo "- $(jq -r '.packages | length' info.json) packages (x64-windows, Debug and Release with PDBs)"
             echo
-            echo 'Set up: `scripts\setup-dev.ps1 -Version '"$version"'` (see docs/MANUAL.md).'
+            echo 'Set up: `setup -Version '"$version"'` in a clone of this repository (see docs/MANUAL.md).'
           } > notes.md
           cat notes.md
           gh release create "$GITHUB_REF_NAME" "dist/$NAME.7z" "dist/$NAME.7z.sha256" \

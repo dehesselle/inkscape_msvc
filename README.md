@@ -12,10 +12,11 @@ With Visual Studio 2022 or 2026 (*Desktop development with C++*), Git and Python
 
 ```powershell
 git clone https://github.com/dehesselle/inkscape_msvc.git
-powershell -ExecutionPolicy Bypass -File inkscape_msvc\scripts\setup-dev.ps1
+cd inkscape_msvc
+.\setup.cmd
 ```
 
-The script lets you pick a release of the prebuilt dependencies (`-Latest` takes the newest). Then open the prepared Inkscape folder in Visual Studio (*File > Open > Folder*), pick a preset and the startup item *Inkscape*, and press F5. See [docs/MANUAL.md](docs/MANUAL.md).
+Setup checks the prerequisites, asks which prebuilt dependencies to use, and lists what it will do before it starts. It installs nothing, and writes only into this clone and `C:\ink-vcpkg`: deleting the two removes everything. Then open `inkscape\` in Visual Studio (*File > Open > Folder*), pick a preset and the startup item *Inkscape*, and press F5. See [docs/MANUAL.md](docs/MANUAL.md).
 
 ## Documentation
 

@@ -3,7 +3,7 @@
     Configure and optionally build Inkscape with one of the MSVC presets.
 
 .DESCRIPTION
-    Enters the MSVC developer environment (scripts\VsDevShell.ps1), writes
+    Enters the MSVC developer environment (scripts\lib\VisualStudio.ps1), writes
     CMakeUserPresets.json (scripts\write-presets.ps1), and runs
     "cmake --preset <Preset>", with -Build "cmake --build", and with
     -Install "cmake --install". The output goes to <LogDir>\configure.log,
@@ -20,13 +20,19 @@
     all compile errors in one run.
 
 .PARAMETER Devlibs
-    Use the dependencies of an unpacked devlibs archive instead of building
-    them from source (see scripts\write-presets.ps1).
+    Use the dependencies of an unpacked devlibs archive (see
+    scripts\write-presets.ps1). Without -Devlibs and -FromSource, the
+    checkout keeps the dependencies recorded in its CMakeUserPresets.json
+    (by setup.ps1 or an earlier run), or builds them from source.
+
+.PARAMETER FromSource
+    Build the dependencies from source with the vcpkg in C:\ink-vcpkg on the
+    first configure.
 
 .PARAMETER Features
-    The optional features (scripts\Features.ps1, scripts\write-presets.ps1):
-    by default every feature from source, and the devlibs' features with
-    -Devlibs.
+    The optional features (scripts\lib\Features.ps1, scripts\write-presets.ps1):
+    by default the recorded ones, else every feature from source and the
+    devlibs' features with devlibs.
 
 .PARAMETER CMakeArguments
     Extra arguments for "cmake --preset", e.g. cache variables
@@ -54,6 +60,7 @@ param(
     [switch]$KeepGoing,
     [switch]$Install,
     [string]$Devlibs,
+    [switch]$FromSource,
     [string[]]$Features,
     [string[]]$CMakeArguments = @()
 )
@@ -64,28 +71,14 @@ $InkscapeDir = (Resolve-Path $InkscapeDir).Path
 if (-not $LogDir) { $LogDir = Join-Path $repo ('logs\inkscape-' + $Preset) }
 New-Item -ItemType Directory -Force $LogDir | Out-Null
 
-. (Join-Path $repo 'scripts\VsDevShell.ps1')
+. (Join-Path $repo 'scripts\lib\VisualStudio.ps1')
+. (Join-Path $repo 'scripts\lib\Native.ps1')
 Enter-InkscapeVsDevShell
 $presetArgs = @{ InkscapeDir = $InkscapeDir }
 if ($Devlibs) { $presetArgs.Devlibs = $Devlibs }
+if ($FromSource) { $presetArgs.FromSource = $true }
 if ($PSBoundParameters.ContainsKey('Features')) { $presetArgs.Features = $Features }
 & (Join-Path $repo 'scripts\write-presets.ps1') @presetArgs
-
-# Runs a native command with its output (stdout and stderr) shown and logged.
-function Invoke-Logged([string]$Log, [string]$Exe, [string[]]$Arguments) {
-    Write-Host "$Exe $($Arguments -join ' ')"
-    $writer = New-Object System.IO.StreamWriter($Log, $false, (New-Object System.Text.UTF8Encoding($false)))
-    $previous = $ErrorActionPreference
-    try {
-        $ErrorActionPreference = 'Continue'
-        & $Exe @Arguments 2>&1 | ForEach-Object { $line = "$_"; $writer.WriteLine($line); Write-Host $line }
-        $code = $LASTEXITCODE
-    } finally {
-        $ErrorActionPreference = $previous
-        $writer.Close()
-    }
-    return $code
-}
 
 Push-Location $InkscapeDir
 try {

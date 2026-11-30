@@ -6,7 +6,7 @@
 .DESCRIPTION
     Runs inkscape.com from <Prefix>\bin with the environment of the caller,
     like tests\run-inkscape-smoke.ps1, and checks each feature in -Features
-    (scripts\Features.ps1; default every feature of the manifest):
+    (scripts\lib\Features.ps1; default every feature of the manifest):
 
       pdf             tests\inkscape-smoke\shapes.svg to PDF with cairo and
                       with CapyPDF, and both PDFs back to PNG (poppler);
@@ -47,7 +47,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-. (Join-Path $repo 'scripts\Features.ps1')
+. (Join-Path $repo 'scripts\lib\Features.ps1')
 . (Join-Path $repo 'tests\InkscapeTest.ps1')
 $Features = Resolve-Features $repo $Features
 $Prefix = (Resolve-Path $Prefix).Path

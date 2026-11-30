@@ -19,6 +19,11 @@
     an unchanged series leaves the tree (and the timestamps a build depends
     on) alone.
 
+    When a developer has a branch of their own checked out (in the
+    superproject or a submodule), only branch "msvc" moves; their branch and
+    working tree stay as they are, and the script prints how to rebase the
+    branch onto the new series.
+
     Patches never change submodule pointers, in the superproject or in a
     submodule; submodule changes live in their own series.
 
@@ -35,7 +40,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-if (-not $InkscapeDir) { $InkscapeDir = Join-Path (Split-Path -Parent $repo) 'inkscape' }
+. (Join-Path $repo 'scripts\lib\Native.ps1')
+if (-not $InkscapeDir) { $InkscapeDir = Join-Path $repo 'inkscape' }
 if (-not $Commit) { $Commit = (Get-Content -Raw (Join-Path $repo 'inkscape.commit')).Trim() }
 $patchRoot = Join-Path $repo 'patches\inkscape'
 
@@ -46,13 +52,10 @@ function Invoke-Git {
     return $out
 }
 
-# Runs git ignoring failures and stderr (Windows PowerShell turns native
-# stderr into terminating errors under 'Stop').
+# Runs git and returns its first stdout line, ignoring failures and stderr.
 function Invoke-GitQuiet {
     param([Parameter(Mandatory)][string]$Dir, [Parameter(ValueFromRemainingArguments)][string[]]$GitArgs)
-    $previous = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
-    try { & git -C $Dir @GitArgs 2>&1 | Out-Null } finally { $ErrorActionPreference = $previous }
+    return (Invoke-NativeQuiet 'git' (@('-C', $Dir) + $GitArgs)).Output | Select-Object -First 1
 }
 
 # Apply a patch series onto $Base in a temporary worktree; return the commit.
@@ -75,23 +78,40 @@ function Get-SeriesCommit([string]$Dir, [string]$Base, [string[]]$Patches) {
             # failing one are committed.
             $applied = [int](Invoke-Git $wt rev-list --count "$Base..HEAD")
             $failed = Split-Path -Leaf $Patches[$applied]
-            Invoke-GitQuiet $wt am --abort
+            Invoke-GitQuiet $wt am --abort | Out-Null
             throw "Patch $failed of the series for $Dir does not apply onto $Base."
         }
         return (Invoke-Git $wt rev-parse HEAD)
     } finally {
         Remove-Item env:GIT_COMMITTER_NAME, env:GIT_COMMITTER_EMAIL, env:GIT_COMMITTER_DATE -ErrorAction SilentlyContinue
-        Invoke-GitQuiet $Dir worktree remove --force $wt
+        Invoke-GitQuiet $Dir worktree remove --force $wt | Out-Null
         if (Test-Path $wt) { Remove-Item -Recurse -Force $wt }
-        Invoke-GitQuiet $Dir worktree prune
+        Invoke-GitQuiet $Dir worktree prune | Out-Null
     }
 }
 
-function Set-Target([string]$Dir, [string]$Target, [string]$Label) {
-    $head = (& git -C $Dir rev-parse --verify --quiet HEAD)
-    if ($head -eq $Target) { Write-Host "    $Label`: up to date"; return }
+# Puts branch $Branch of $Dir at $Target and checks it out, unless the
+# developer has another branch checked out ($Fresh: a clone made just now,
+# whose default branch nobody works on yet): then only $Branch moves.
+function Set-Target([string]$Dir, [string]$Target, [string]$Label, [switch]$Fresh) {
+    $short = $Target.Substring(0, 10)
+    $current = Invoke-GitQuiet $Dir symbolic-ref --quiet --short HEAD
+    if ($current -and $current -ne $Branch -and -not $Fresh) {
+        $old = Invoke-GitQuiet $Dir rev-parse --verify --quiet "refs/heads/$Branch"
+        if ($old -eq $Target) { Write-Host "    $Label`: $Branch up to date; $current stays checked out"; return }
+        Invoke-Git $Dir branch --force $Branch $Target | Out-Null
+        Write-Host "    $Label`: $Branch now at $short; $current stays checked out"
+        if ($old) {
+            Write-Host "      to move $current onto the new series: git -C $Dir rebase --onto $Branch $($old.Substring(0, 10)) $current"
+        } else {
+            Write-Host "      to switch to it: git -C $Dir checkout $Branch"
+        }
+        return
+    }
+    $head = Invoke-GitQuiet $Dir rev-parse --verify --quiet HEAD
+    if ($head -eq $Target -and $current -eq $Branch) { Write-Host "    $Label`: up to date"; return }
     Invoke-Git $Dir -c advice.detachedHead=false checkout --quiet -B $Branch $Target | Out-Null
-    Write-Host "    $Label`: now at $($Target.Substring(0, 10))"
+    Write-Host "    $Label`: now at $short"
 }
 
 function Get-Patches([string]$Dir) {
@@ -100,7 +120,8 @@ function Get-Patches([string]$Dir) {
 }
 
 Write-Host "==> Inkscape at $Commit in $InkscapeDir"
-if (-not (Test-Path (Join-Path $InkscapeDir '.git'))) {
+$fresh = -not (Test-Path (Join-Path $InkscapeDir '.git'))
+if ($fresh) {
     # LF line endings as upstream, whatever core.autocrlf says (Git for Windows
     # sets it to true), so that the patch series applies byte-exactly.
     & git -c core.autocrlf=false clone --filter=blob:none --no-checkout $Remote $InkscapeDir
@@ -115,7 +136,7 @@ Invoke-Git $InkscapeDir config core.autocrlf false | Out-Null
 $superPatches = Get-Patches $patchRoot
 Write-Host "==> Superproject: $($superPatches.Count) patch(es)"
 $target = Get-SeriesCommit $InkscapeDir $Commit $superPatches
-Set-Target $InkscapeDir $target 'superproject'
+Set-Target $InkscapeDir $target 'superproject' -Fresh:$fresh
 
 # The submodules of $Dir (relative path $Prefix below the checkout), whose
 # own prepared commit is $DirTarget; then their submodules, and so on. Each

@@ -11,7 +11,7 @@
 
 .PARAMETER Features
     The optional features of the manifest to install in addition to the core
-    dependencies (scripts\Features.ps1): feature names, "all" (the default)
+    dependencies (scripts\lib\Features.ps1): feature names, "all" (the default)
     or "core" (none).
 
 .EXAMPLE
@@ -27,12 +27,12 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-. (Join-Path $repo 'scripts\VcpkgRoot.ps1')
+. (Join-Path $repo 'scripts\lib\Vcpkg.ps1')
 $VcpkgRoot = $InkVcpkgRoot
 if (-not $InstallRoot) { $InstallRoot = Join-Path $repo 'vcpkg_installed' }
 if (-not $LogDir) { $LogDir = Join-Path $repo ('logs\deps-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
 New-Item -ItemType Directory -Force $LogDir | Out-Null
-. (Join-Path $repo 'scripts\Features.ps1')
+. (Join-Path $repo 'scripts\lib\Features.ps1')
 $Features = Resolve-Features $repo $Features
 
 $vcpkg = Join-Path $VcpkgRoot 'vcpkg.exe'
@@ -43,19 +43,10 @@ $vcpkgArgs = @('install', "--triplet=$Triplet", "--host-triplet=$Triplet",
 foreach ($f in $Features) { $vcpkgArgs += "--x-feature=$f" }
 
 $log = Join-Path $LogDir 'vcpkg-install.log'
-Write-Host "vcpkg $($vcpkgArgs -join ' ')"
 Write-Host "log: $log"
 $started = Get-Date
-$writer = New-Object System.IO.StreamWriter($log, $false, (New-Object System.Text.UTF8Encoding($false)))
-try {
-    # Windows PowerShell turns native stderr into error records; do not stop on them.
-    $ErrorActionPreference = 'Continue'
-    & $vcpkg @vcpkgArgs 2>&1 | ForEach-Object { $line = "$_"; $writer.WriteLine($line); Write-Host $line }
-    $exitCode = $LASTEXITCODE
-} finally {
-    $ErrorActionPreference = 'Stop'
-    $writer.Close()
-}
+. (Join-Path $repo 'scripts\lib\Native.ps1')
+$exitCode = Invoke-Logged $log $vcpkg $vcpkgArgs
 $elapsed = (Get-Date) - $started
 
 if ($exitCode -ne 0) {

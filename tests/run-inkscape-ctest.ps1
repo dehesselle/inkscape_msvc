@@ -42,7 +42,7 @@ $BuildDir = (Resolve-Path $BuildDir).Path
 if (-not $LogDir) { $LogDir = Join-Path $repo ('logs\inkscape-ctest\' + (Split-Path -Leaf $BuildDir)) }
 New-Item -ItemType Directory -Force $LogDir | Out-Null
 
-. (Join-Path $repo 'scripts\VsDevShell.ps1')
+. (Join-Path $repo 'scripts\lib\VisualStudio.ps1')
 Enter-InkscapeVsDevShell
 
 # The CLI and rendering tests are bash scripts that use POSIX tools (bash,
