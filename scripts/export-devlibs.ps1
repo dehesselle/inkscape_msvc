@@ -67,6 +67,9 @@ if (-not $compilerVersion -or -not $compilerVersion.StartsWith('14.4')) {
 $vsVersion = $env:VSCMD_VER
 
 New-Item -ItemType Directory -Force $OutputDir | Out-Null
+# Absolute, because 7-Zip stores a folder given by a relative path with that
+# path (out\<name>\...), and the archive must hold <name>\ at its top.
+$OutputDir = (Resolve-Path $OutputDir).Path
 $staging = Join-Path $OutputDir $Name
 $archive = Join-Path $OutputDir "$Name.7z"
 foreach ($old in $staging, $archive, "$archive.sha256") {

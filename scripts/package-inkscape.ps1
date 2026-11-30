@@ -67,6 +67,9 @@ if ($buildType -notin 'Release', 'RelWithDebInfo', 'MinSizeRel') {
 Enter-InkscapeVsDevShell
 
 New-Item -ItemType Directory -Force $OutputDir, $LogDir | Out-Null
+# Absolute, because 7-Zip stores a folder given by a relative path with that
+# path, and the archive must hold inkscape\ at its top.
+$OutputDir = (Resolve-Path $OutputDir).Path
 $stagingRoot = Join-Path $OutputDir 'package-staging'
 $staging = Join-Path $stagingRoot 'inkscape'
 
