@@ -1,5 +1,5 @@
 # Builds the dependencies (devlibs) and Inkscape against them, and releases
-# the devlibs for tags vYYYY.MM.DD. See docs/DEVELOPMENT.md, "Continuous
+# the devlibs for tags vYYYY.MM.DD. See docs/OPERATIONS.md, "Continuous
 # integration".
 name: CI
 

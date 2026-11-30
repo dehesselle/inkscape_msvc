@@ -1,6 +1,6 @@
 # Development
 
-This document covers how this repository is worked on: provisioning a Windows build machine, building and testing the dependencies, and building and testing Inkscape.
+This document covers how this repository is worked on: provisioning a Windows build machine, building and testing the dependencies, building and testing Inkscape, maintaining the ports and the patch series, and bumping the pinned versions.
 
 ## Build machine
 
@@ -129,37 +129,52 @@ scripts\gui-smoke.ps1 -Exe build\deps-smoke\Release\smoke_gtkmm.exe `
 
 Pass the environment explicitly: the scheduled task does not inherit the caller's. The desktop must be the active console session; an RDP connection takes it over. `tests\run-deps-smoke.ps1` runs its GUI programs this way.
 
-## Remote devboxes
+## Changing the dependencies
 
-We build on Exoscale Windows devboxes and edit code locally. Our private justfile (not committed) has the recipes:
+The dependencies are the manifest [vcpkg.json](../vcpkg.json), with a feature for each optional Inkscape feature (see [MANUAL.md](MANUAL.md#optional-features)), and the overlay ports in [ports](../ports), which [ports/README.md](../ports/README.md) lists with the reason for each. A patched copy of an upstream port says in its `vcpkg.json` description which baseline it was copied from and why it was changed; keep that up to date.
 
-| Recipe | Purpose |
-| --- | --- |
-| `just bootstrap <alias>` | copy `bootstrap.ps1` to the box and run it |
-| `just sync <alias>` | copy the committed `HEAD` of this repo to `C:\work\inkscape_msvc` on the box |
-| `just run <alias> <command>` | run a PowerShell command in `C:\work\inkscape_msvc` on the box |
+vcpkg's ABI of a package hashes the files of its port, the triplet with its post-portfile include, the compiler and the ABIs of its dependencies. So a change to a port rebuilds that package and everything that depends on it, on every machine and in the CI, whose caches miss once; a change to the triplets rebuilds everything. Line endings count: a port file checked out with other line endings has another ABI.
 
-## Continuous integration
+After a change, on a build machine:
 
-[.github/workflows/ci.yml](../.github/workflows/ci.yml) runs on GitHub's standard `windows-2025` runners (4 vCPUs; Windows Server 2025, whose own `tar` reads 7z as `setup-dev.ps1` needs; the label gives the image `windows-2025-vs2026`, with Visual Studio 2026 Enterprise) for pushes to `main`, pull requests, tags `v*` and manual runs. Changes to `docs/` and Markdown files alone don't start it. It has three jobs:
+1. `build-deps.ps1`, then `tests\run-deps-smoke.ps1`.
+2. `build-inkscape.ps1 -Build -Install` for both Ninja presets, then `tests\run-inkscape-smoke.ps1` and `tests\run-inkscape-features.ps1` on the build trees and the prefixes, and `tests\run-inkscape-ctest.ps1` for changes that reach Inkscape's tests.
+3. For a new optional feature: a manifest feature with the Inkscape options it switches on (`$inkscape-options`), and a check in `tests\run-inkscape-features.ps1` with a sample in [tests/inkscape-features](../tests/inkscape-features).
+4. For the `inkscape-python` port: `scripts\update-python-packages.ps1` (see [Python packages](#python-packages)).
 
-1. **devlibs** builds the dependencies with all features and exports them (`export-devlibs.ps1`), as the artifact `devlibs`. It first runs `bootstrap.ps1 -NoIde -NoTestTools` for the pinned Build Tools (DESIGN principles 7 and 8) and a vcpkg clone at the baseline in `C:\ink-vcpkg`, and copies the machine variables bootstrap sets into the job's environment.
-2. **inkscape** builds `msvc-debug` and `msvc-relwithdebinfo` in parallel with the runner's own Visual Studio (2026, against the devlibs of the pinned 2022 Build Tools), as a developer would: `setup-dev.ps1 -Devlibs` with the job's archive, `build-inkscape.ps1 -Build -Install`, then `tests\run-inkscape-smoke.ps1` on the prefix. The prefixes are uploaded as the artifacts `inkscape-<preset>` (14 days) and are not released.
-3. **release** runs for tags `vYYYY.MM.DD` only, and only when both Inkscape builds passed. It publishes the devlibs archive and its `.sha256` as the GitHub release `vYYYY.MM.DD`, which `setup-dev.ps1` lists (see [MANUAL.md](MANUAL.md#setting-up)). The archive is named `inkscape-devlibs-msvc-x64-YYYYMMDD` after the tag.
+Devlibs built before the change don't fit the new patch series if it needs the change; release new ones ([OPERATIONS.md](OPERATIONS.md#releases)).
 
-To release: push to `main`, wait for a green run, then `git tag vYYYY.MM.DD` on that commit and `git push origin vYYYY.MM.DD`. A tag that doesn't match the pattern fails at the first step.
+## Bumping the pins
 
-Caches. All are saved on `main` only. Tags and pull requests read `main`'s caches, and older entries of a cache are deleted when a new one is saved.
+Each bump is a deliberate step (DESIGN principle 8) and is recorded in [milestones.md](milestones.md#pins).
 
-| Cache | Key | Contents |
-| --- | --- | --- |
-| Devlibs | `devlibs-<inputs>` | the exported archive. `<inputs>` is a hash of the manifest, `vcpkg-configuration.json`, `ports/` and the scripts that build and export. On a hit, the devlibs job only uploads it, so changes that touch only Inkscape cost about two minutes there. Tags always export anew. |
-| Binary cache | `vcpkg-bin-<inputs>-<run>` | `C:\vcpkg-cache`, saved when packages were added, also after a failed or timed-out build. After a successful build, zips of packages that are no longer installed are pruned (the ABIs in `vcpkg_installed\vcpkg\status`). |
-| ccache | `ccache-<preset>-<run>` | one per preset, at most 2 GB each, saved even when the build fails. |
+### vcpkg baseline
 
-A cold build of all dependencies on 4 vCPUs may exceed GitHub's 6-hour job limit. The build step stops after 300 minutes, and the binary cache is saved with what was built, so re-running the job resumes from there.
+1. Put the new vcpkg commit into `baseline` in [vcpkg-configuration.json](../vcpkg-configuration.json).
+2. Compare each patched copy of an upstream port with the upstream port at the new baseline: take over upstream's changes, or drop the overlay where upstream now has the fix. Update the baseline in its description.
+3. On a build machine, sync and run `bootstrap.ps1` again: it fetches and checks out `C:\ink-vcpkg` at the new baseline, and bootstraps the vcpkg tool version that the baseline pins.
+4. `build-deps.ps1`. Every package rebuilds, because vcpkg's own scripts are part of every ABI: about 1.5 hours on 16 vCPUs ([from-scratch-build.md](from-scratch-build.md)). Versions that changed can need port or patch changes.
+5. Test as after any change to the dependencies (above), and compare the ctest failures with the known ones ([milestones.md](milestones.md#open-items)).
+6. Record the baseline and the vcpkg tool version in the pins, and release new devlibs.
 
-ccache can't cache MSVC's `/Zi`, where all compilations of a target write one PDB. The CI passes `-DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded` and ccache as compiler launcher through `build-inkscape.ps1 -CMakeArguments`. That makes CMake compile with `/Z7`: the debug information goes into the object files, and the linker still writes the PDBs. Inkscape and its bundled libraries require CMake versions older than 3.25, so they leave the policy unset and take the default. The job prints `ccache --show-stats` after the build.
+### Inkscape commit
+
+The pinned commit is in [inkscape.commit](../inkscape.commit). The patch series must apply to it, so move the series in the maintainer working copy `work\inkscape`:
+
+1. Fetch upstream, and rebase branch `msvc` of the superproject onto the new commit: `git rebase --onto <new> <old> msvc`, with `<old>` from `inkscape.commit`. Resolve conflicts patch by patch.
+2. For each submodule with a series (`patches\inkscape\<submodule path>`), the new commit may record another submodule commit. Rebase the submodule's branch `msvc` from the commit the old superproject commit records onto the one the new commit records (`git ls-tree <commit> <submodule path>` shows it); nested submodules the same way, against their parent's recorded commits.
+3. Write the new commit into `inkscape.commit` and run `scripts\export-patches.ps1`.
+4. On a build machine, `prepare-inkscape.ps1`, then `build-inkscape.ps1 -Build -KeepGoing` for both Ninja presets to collect every new MSVC error in one run. Fix them as new commits in `work\inkscape`, export again, and repeat until both build.
+5. Run the smoke test, the feature checks and ctest, and triage new failures.
+6. Record the commit in the pins. The devlibs stay valid unless the new commit needs newer or additional dependencies (check upstream's CMake for changed minimum versions); then change the dependencies first.
+
+### Compiler
+
+The compiler is the fixed-version Visual Studio 2022 Build Tools that `bootstrap.ps1` installs (version, bootstrapper URL and SHA-256 at its top). Another compiler binary changes every ABI, so the whole binary cache misses and everything rebuilds, locally and in the CI. The devlibs stay on Visual Studio 2022 (v143, DESIGN principle 7); within it, bump only to fix a compiler bug or to follow a vcpkg baseline that requires a newer toolset.
+
+## Build machines and CI
+
+How the builds are run, on our devboxes and in the CI, with its caches and releases, is in [OPERATIONS.md](OPERATIONS.md).
 
 ## Milestones
 

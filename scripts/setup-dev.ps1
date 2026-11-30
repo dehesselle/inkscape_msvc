@@ -14,7 +14,9 @@
        - -Devlibs: a devlibs archive (scripts\export-devlibs.ps1) as a .7z
          file, an https URL of one, or an unpacked devlibs folder.
        - -FromSource: the vcpkg clone in C:\ink-vcpkg builds them from source
-         on the first configure (about an hour).
+         on the first configure (1.5 hours on 16 cores); check the clone
+         out at the baseline of vcpkg-configuration.json, or the packages
+         differ from the tested ones (the script warns).
        An archive is checked against its .sha256 file and unpacked into
        -DevlibsDir. When the devlibs were built from a commit of this
        repository whose dependencies differ from the checkout's, the script
@@ -235,7 +237,21 @@ if ($Devlibs) {
     if (-not (Test-Path (Join-Path $VcpkgRoot 'scripts\buildsystems\vcpkg.cmake'))) {
         throw "No vcpkg at $VcpkgRoot. Use devlibs (no -FromSource), or clone https://github.com/microsoft/vcpkg there; builds from source need vcpkg in exactly that folder."
     }
-    Write-Host '    the first configure builds them (about an hour)'
+    # vcpkg's own scripts are part of every package ABI: a clone at another
+    # commit than the baseline builds packages that no devlibs or CI cache
+    # has (they work, but differ from the tested ones).
+    $baseline = ((Get-Content -Raw (Join-Path $repo 'vcpkg-configuration.json') | ConvertFrom-Json).'default-registry').baseline
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $head = (& git -C $VcpkgRoot rev-parse HEAD 2>$null | Select-Object -First 1)
+    $ErrorActionPreference = $previous
+    if ($head -and $head.Trim() -ne $baseline) {
+        Write-Warning ("vcpkg in $VcpkgRoot is at $($head.Trim().Substring(0, 10)), not at the baseline $($baseline.Substring(0, 10)) of vcpkg-configuration.json. " +
+            "The dependencies build, but differ from the tested ones and from the devlibs. To build exactly those: git -C $VcpkgRoot checkout $baseline")
+    } elseif ($head) {
+        Write-Host "    vcpkg at the baseline $($baseline.Substring(0, 10))"
+    }
+    Write-Host '    the first configure builds them (1.5 hours on 16 cores with all features)'
 }
 
 Write-Step "Inkscape in $InkscapeDir"

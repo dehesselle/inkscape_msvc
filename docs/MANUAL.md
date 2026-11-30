@@ -42,7 +42,14 @@ It took 2.5 minutes on a fresh machine (8 cores).
 
 Devlibs belong to the commit of this repository they were built from (`devlibs.json` records it). When this checkout's dependencies (`vcpkg.json`, `vcpkg-configuration.json`, `ports\`) differ from that commit's, the script warns: the patch series may need dependencies that the devlibs lack. Then pick the release that matches your checkout, or build from source.
 
-With `-FromSource`, vcpkg builds the dependencies from source on the first configure (1.7 hours on 16 cores with all features). That needs a vcpkg clone in `C:\ink-vcpkg`, exactly there: the build of every port fails with vcpkg anywhere else (see [DESIGN.md](DESIGN.md), principle 13). It also needs the *Debugging Tools for Windows*: after each package, the build lists the source files of its PDBs with their `srctool.exe`, and fails without it. Visual Studio doesn't install them; get them from the [Windows SDK installer](https://learn.microsoft.com/windows/apps/windows-sdk/downloads) by selecting only *Debugging Tools for Windows* (they land in `C:\Program Files (x86)\Windows Kits\10\Debuggers`). The devlibs don't need them. The `spelling` feature also needs the Visual Studio component *C++ Clang Compiler for Windows*: libspelling only compiles with GCC or Clang, so its port builds with clang-cl (in the MSVC ABI). A libspelling restored from a vcpkg binary cache doesn't need it, and neither do the devlibs.
+With `-FromSource`, vcpkg builds the dependencies from source on the first configure (1.5 hours on 16 cores with all features). That needs a vcpkg clone in `C:\ink-vcpkg`, exactly there: the build of every port fails with vcpkg anywhere else (see [DESIGN.md](DESIGN.md), principle 13). Check it out at the baseline that [vcpkg-configuration.json](../vcpkg-configuration.json) names, as the build machines do:
+
+```powershell
+git clone https://github.com/microsoft/vcpkg C:\ink-vcpkg
+git -C C:\ink-vcpkg checkout <baseline from vcpkg-configuration.json>
+```
+
+The port versions come from the baseline in any case, but vcpkg's own scripts come from the clone, and they are part of every package's ABI: a clone at a newer commit builds working packages that differ from the tested ones and from the devlibs, so no binary cache of ours serves it. `setup-dev.ps1` warns about it. It also needs the *Debugging Tools for Windows*: after each package, the build lists the source files of its PDBs with their `srctool.exe`, and fails without it. Visual Studio doesn't install them; get them from the [Windows SDK installer](https://learn.microsoft.com/windows/apps/windows-sdk/downloads) by selecting only *Debugging Tools for Windows* (they land in `C:\Program Files (x86)\Windows Kits\10\Debuggers`). The devlibs don't need them. The `spelling` feature also needs the Visual Studio component *C++ Clang Compiler for Windows*: libspelling only compiles with GCC or Clang, so its port builds with clang-cl (in the MSVC ABI). A libspelling restored from a vcpkg binary cache doesn't need it, and neither do the devlibs.
 
 ### Optional features
 
@@ -67,7 +74,7 @@ Run `setup-dev.ps1` again after pulling this repository: it moves the checkout t
 
 ### Open Folder (CMake)
 
-1. *File > Open > Folder*, and pick the Inkscape checkout. Visual Studio reads the presets and configures (30 to 40 seconds with devlibs). Visual Studio 2026 18.12 didn't configure on its own when we tested it; start it with *Project > Configure Cache*.
+1. *File > Open > Folder*, and pick the Inkscape checkout. Visual Studio reads the presets and configures (30 to 40 seconds with devlibs). If it doesn't configure on its own, start it with *Project > Configure Cache* (Visual Studio 2026 18.12 once didn't; in a later test on a fresh folder it did).
 2. Pick the configure preset in the toolbar: `msvc-debug` or `msvc-relwithdebinfo` (see [below](#debug-or-relwithdebinfo)).
 3. Pick the startup item **Inkscape** (or **Inkview**) in the toolbar's list of startup items. The list also has every test program and the MSVC projects of a bundled library (adaptagrams' libavoid), and Visual Studio may preselect one of those (`libavoid.sln`, `2junctions.vcxproj`). It remembers your choice, but after a reconfigure it switched once to the plain target `inkscape.exe (bin\inkscape.exe)`, which starts without the arguments of the *Inkscape* entry.
 4. *Build > Build All*, or press F5, which builds what Inkscape needs and starts it in the debugger.

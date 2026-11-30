@@ -22,5 +22,8 @@ The script lets you pick a release of the prebuilt dependencies (`-Latest` takes
 - [docs/MANUAL.md](docs/MANUAL.md): setting up, building and debugging Inkscape in Visual Studio.
 
 - [docs/DESIGN.md](docs/DESIGN.md): architecture and design decisions.
-- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): how this repository is built and tested on Windows build machines.
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): how this repository is built and tested on Windows build machines, how ports and patches are maintained and the pinned versions bumped.
+- [docs/OPERATIONS.md](docs/OPERATIONS.md): build machines, the CI with its caches, and devlibs releases.
+- [docs/from-scratch-build.md](docs/from-scratch-build.md): time, disk and reproducibility of a full build from scratch.
+- [docs/relocatable-sources.md](docs/relocatable-sources.md): investigation of debugging into the dependencies' sources without the fixed vcpkg root.
 - [docs/milestones.md](docs/milestones.md): milestone plan and log with the pinned vcpkg baseline and Inkscape commit.

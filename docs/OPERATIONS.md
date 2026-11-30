@@ -1,0 +1,47 @@
+# Operations
+
+This document covers how this repository's builds are run: the build machines we use, the continuous integration, its caches, and releases of the devlibs.
+
+## Build machines
+
+Builds and tests run on throwaway Windows cloud machines ("devboxes"), provisioned with [scripts/bootstrap.ps1](../scripts/bootstrap.ps1) (see [DEVELOPMENT.md](DEVELOPMENT.md#build-machine)); code is edited locally. Use 16 vCPUs, 32 GB of memory and a 200 GB disk: provisioning and a full from-scratch build of everything (both Inkscape configurations, tests, devlibs and portable archive) use about 47 GB of the disk, and packing the portable archive needs about 10 GB of memory. On such a machine, provisioning takes about 10 minutes and the whole chain from an empty machine to a tested build, devlibs and portable archive about 2.1 to 2.5 hours, most of it for the dependencies; [from-scratch-build.md](from-scratch-build.md) has the measurements of two providers.
+
+Our private justfile (not committed) has the recipes:
+
+| Recipe | Purpose |
+| --- | --- |
+| `just bootstrap <alias>` | copy `bootstrap.ps1` to the box and run it |
+| `just sync <alias>` | copy the committed `HEAD` of this repo to `C:\work\inkscape_msvc` on the box |
+| `just run <alias> <command>` | run a PowerShell command in `C:\work\inkscape_msvc` on the box |
+
+A box that isn't needed any more is deleted. Its binary cache (`C:\vcpkg-cache`) can be kept as an archive and unpacked into the same folder on the next box: every package whose ABI is unchanged restores from it instead of being built. The cache keys hold a hash of the compiler binary, which `bootstrap.ps1` pins, so the cache of one box hits on another.
+
+## Continuous integration
+
+[.github/workflows/ci.yml](../.github/workflows/ci.yml) runs on GitHub's standard `windows-2025` runners (4 vCPUs; Windows Server 2025, whose own `tar` reads 7z as `setup-dev.ps1` needs; the label gives the image `windows-2025-vs2026`, with Visual Studio 2026 Enterprise) for pushes to `main`, pull requests, tags `v*` and manual runs. Changes to `docs/` and Markdown files alone don't start it. It has three jobs:
+
+1. **devlibs** builds the dependencies with all features and exports them (`export-devlibs.ps1`), as the artifact `devlibs`. It first runs `bootstrap.ps1 -NoIde -NoTestTools` for the pinned Build Tools (DESIGN principles 7 and 8) and a vcpkg clone at the baseline in `C:\ink-vcpkg`, and copies the machine variables bootstrap sets into the job's environment.
+2. **inkscape** builds `msvc-debug` and `msvc-relwithdebinfo` in parallel with the runner's own Visual Studio (2026, against the devlibs of the pinned 2022 Build Tools), as a developer would: `setup-dev.ps1 -Devlibs` with the job's archive, `build-inkscape.ps1 -Build -Install`, then `tests\run-inkscape-smoke.ps1` on the prefix. The prefixes are uploaded as the artifacts `inkscape-<preset>` (14 days) and are not released.
+3. **release** runs for tags `vYYYY.MM.DD` only, and only when both Inkscape builds passed. It publishes the devlibs archive and its `.sha256` as the GitHub release `vYYYY.MM.DD`, which `setup-dev.ps1` lists (see [MANUAL.md](MANUAL.md#setting-up)). The archive is named `inkscape-devlibs-msvc-x64-YYYYMMDD` after the tag.
+
+A cold build of all dependencies on 4 vCPUs took 2 hours 58 minutes in the devlibs job. The build step stops after 300 minutes (GitHub's job limit is 6 hours), and the binary cache is saved with what was built, so re-running the job resumes from there.
+
+ccache can't cache MSVC's `/Zi`, where all compilations of a target write one PDB. The CI passes `-DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded` and ccache as compiler launcher through `build-inkscape.ps1 -CMakeArguments`. That makes CMake compile with `/Z7`: the debug information goes into the object files, and the linker still writes the PDBs. Inkscape and its bundled libraries require CMake versions older than 3.25, so they leave the policy unset and take the default. The job prints `ccache --show-stats` after the build.
+
+### Caches
+
+All caches are saved on `main` only. Tags and pull requests read `main`'s caches, and older entries of a cache are deleted when a new one is saved.
+
+| Cache | Key | Contents |
+| --- | --- | --- |
+| Devlibs | `devlibs-<inputs>` | the exported archive. `<inputs>` is a hash of the manifest, `vcpkg-configuration.json`, `ports/`, `triplets/` and the scripts that build and export. On a hit, the devlibs job only uploads it, so changes that touch only Inkscape cost about two minutes there. Tags always export anew. |
+| Binary cache | `vcpkg-bin-<inputs>-<run>` | `C:\vcpkg-cache`, saved when packages were added, also after a failed or timed-out build. After a successful build, zips of packages that are no longer installed are pruned (the ABIs in `vcpkg_installed\vcpkg\status`). |
+| ccache | `ccache-<preset>-<run>` | one per preset, at most 2 GB each, saved even when the build fails. |
+
+## Releases
+
+A release is the devlibs archive of one commit of `main`, published by the CI. To release: push to `main`, wait for a green run, then `git tag vYYYY.MM.DD` on that commit and `git push origin vYYYY.MM.DD`. A tag that doesn't match the pattern fails at the first step. The release job builds nothing new: the devlibs export restores every package from the binary cache of that commit's run.
+
+Devlibs belong to the commit they were built from (`devlibs.json` records it), and `setup-dev.ps1` warns when a checkout's dependencies differ from that commit's. Release after every change to the dependencies (`vcpkg.json`, `vcpkg-configuration.json`, `ports/`, `triplets/`) that the patch series needs, so that a developer on the newest commit finds matching devlibs.
+
+The portable Inkscape archive ([DEVELOPMENT.md](DEVELOPMENT.md#packaging-inkscape)) is not part of the CI yet; it is made on a build machine.
