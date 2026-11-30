@@ -171,6 +171,10 @@ The pinned commit is in [inkscape.commit](../inkscape.commit). The patch series 
 
 The compiler is the fixed-version Visual Studio 2022 Build Tools that `bootstrap.ps1` installs (version, bootstrapper URL and SHA-256 at its top). Another compiler binary changes every ABI, so the whole binary cache misses and everything rebuilds, locally and in the CI. The devlibs stay on Visual Studio 2022 (v143, DESIGN principle 7); within it, bump only to fix a compiler bug or to follow a vcpkg baseline that requires a newer toolset.
 
+### GitHub Actions
+
+The workflows in [.github/workflows](../.github/workflows) reference each action by the full commit of a release, with the release in a comment: `uses: actions/checkout@<commit> # v7.0.1`. To bump one, read the release notes of the versions in between, take the commit of the new release tag (`git ls-remote --tags https://github.com/<owner>/<action>.git`), and change every workflow that uses the action.
+
 ## Build machines and CI
 
 How the builds are run, on our devboxes and in the CI, with its caches and releases, is in [OPERATIONS.md](OPERATIONS.md).

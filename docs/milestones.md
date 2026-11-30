@@ -10,6 +10,7 @@ This document is the milestone plan for the MSVC build and the log of what each 
 | Inkscape commit | `8d4435f6cf68215aed00dfd8a092812fea8a8a13` (master, 2026-11-28) |
 | Compiler | Visual Studio 2022 Build Tools 17.14.45 (build 17.14.37906.3), MSVC 14.44.35207, `cl.exe` 19.44.35230 |
 | vcpkg tool | 2026-09-26 (pinned by the baseline checkout) |
+| GitHub Actions | by commit: checkout 7.0.1, cache 6.1.0, upload-artifact 7.0.2, download-artifact 8.0.2 |
 
 ## Log
 
