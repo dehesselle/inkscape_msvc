@@ -71,8 +71,12 @@ function Get-SeriesCommit([string]$Dir, [string]$Base, [string[]]$Patches) {
         $env:GIT_COMMITTER_DATE = (Invoke-Git $Dir show -s --format=%cI $Base)
         & git -C $wt -c core.autocrlf=false am --quiet --keep-cr @Patches
         if ($LASTEXITCODE -ne 0) {
+            # git am --quiet names only the file; the patches before the
+            # failing one are committed.
+            $applied = [int](Invoke-Git $wt rev-list --count "$Base..HEAD")
+            $failed = Split-Path -Leaf $Patches[$applied]
             Invoke-GitQuiet $wt am --abort
-            throw "A patch in the series for $Dir does not apply onto $Base."
+            throw "Patch $failed of the series for $Dir does not apply onto $Base."
         }
         return (Invoke-Git $wt rev-parse HEAD)
     } finally {
@@ -124,8 +128,11 @@ function Set-Submodules([string]$Dir, [string]$Prefix, [string]$DirTarget) {
         $subDir = Join-Path $Dir $path
         $rel = if ($Prefix) { "$Prefix/$path" } else { $path }
         if (-not (Test-Path (Join-Path $subDir '.git'))) {
-            Invoke-Git $Dir -c core.autocrlf=false submodule update --init --filter=blob:none -- $path | Out-Null
+            # The superproject's core.longpaths doesn't reach a submodule's
+            # clone (share/extensions has test files with long names).
+            Invoke-Git $Dir -c core.autocrlf=false -c core.longpaths=true submodule update --init --filter=blob:none -- $path | Out-Null
             Invoke-Git $subDir config core.autocrlf false | Out-Null
+            Invoke-Git $subDir config core.longpaths true | Out-Null
         }
         $base = ((Invoke-Git $Dir ls-tree $DirTarget -- $path) -split '\s+')[2]
         $patches = Get-Patches (Join-Path $patchRoot $rel)
