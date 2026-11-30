@@ -28,6 +28,10 @@ A cold build of all dependencies on 4 vCPUs took 2 hours 58 minutes in the devli
 
 ccache can't cache MSVC's `/Zi`, where all compilations of a target write one PDB. The CI passes `-DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded` and ccache as compiler launcher through `build-inkscape.ps1 -CMakeArguments`. That makes CMake compile with `/Z7`: the debug information goes into the object files, and the linker still writes the PDBs. Inkscape and its bundled libraries require CMake versions older than 3.25, so they leave the policy unset and take the default. The job prints `ccache --show-stats` after the build.
 
+### Nightly patch check
+
+[.github/workflows/patches.yml](../.github/workflows/patches.yml) applies the patch series to the current Inkscape master: `prepare-inkscape.ps1 -Commit <master>`, with each submodule series onto the submodule commit that master records. It builds nothing and takes a few minutes. It runs nightly, by hand, and on pushes to `main` that change `patches/`, `inkscape.commit` or `prepare-inkscape.ps1`. A failure means a patch no longer applies to master: time to bump the Inkscape commit ([DEVELOPMENT.md](DEVELOPMENT.md#inkscape-commit)). The apply step's log names the patch, and the run's summary shows how many commits master is ahead of the pinned commit. GitHub emails failed scheduled runs to whoever last changed the workflow's `cron` line, and disables scheduled workflows of a public repository after 60 days without activity.
+
 ### Caches
 
 All caches are saved on `main` only. Tags and pull requests read `main`'s caches, and older entries of a cache are deleted when a new one is saved.

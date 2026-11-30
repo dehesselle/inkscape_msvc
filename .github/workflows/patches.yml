@@ -1,0 +1,71 @@
+# Applies the patch series to the current Inkscape master, nightly. A
+# failure means the series no longer applies: time to move inkscape.commit
+# and the patches forward. See docs/OPERATIONS.md, "Nightly patch check".
+name: Patches
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'patches/**'
+      - 'inkscape.commit'
+      - 'scripts/prepare-inkscape.ps1'
+      - '.github/workflows/patches.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # Windows PowerShell 5.1, which the scripts are written for.
+    shell: powershell
+
+jobs:
+  apply:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      INKSCAPE_REMOTE: https://gitlab.com/inkscape/inkscape.git
+      INKSCAPE_DIR: C:\ci\inkscape
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Inkscape master
+        id: master
+        run: |
+          $line = @(git ls-remote $env:INKSCAPE_REMOTE refs/heads/master)
+          if ($LASTEXITCODE -ne 0 -or $line.Count -ne 1) { throw "git ls-remote $env:INKSCAPE_REMOTE failed" }
+          $commit = ($line[0] -split '\s+')[0]
+          Write-Host "master: $commit"
+          Write-Host "pinned: $((Get-Content -Raw inkscape.commit).Trim())"
+          Add-Content $env:GITHUB_OUTPUT "commit=$commit"
+
+      # git am names the patch that doesn't apply in this step's log.
+      - name: Apply the patch series to master
+        id: apply
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\prepare-inkscape.ps1 -InkscapeDir $env:INKSCAPE_DIR -Commit ${{ steps.master.outputs.commit }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Summary
+        if: always() && steps.master.outcome == 'success'
+        run: |
+          $pinned = (Get-Content -Raw inkscape.commit).Trim()
+          $master = '${{ steps.master.outputs.commit }}'
+          $ahead = 'unknown'
+          if (Test-Path "$env:INKSCAPE_DIR\.git") {
+              $count = git -C $env:INKSCAPE_DIR rev-list --count "$pinned..$master"
+              if ($LASTEXITCODE -eq 0) { $ahead = $count }
+          }
+          $result = if ('${{ steps.apply.outcome }}' -eq 'success') { 'applies' } else { 'does NOT apply (see the log of the apply step)' }
+          $lines = @(
+              '## Patch series against Inkscape master',
+              '',
+              "- Pinned commit: ``$pinned``",
+              "- Master: ``$master``, $ahead commits ahead",
+              "- Result: the series $result"
+          )
+          Add-Content $env:GITHUB_STEP_SUMMARY $lines

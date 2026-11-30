@@ -158,7 +158,7 @@ Each bump is a deliberate step (DESIGN principle 8) and is recorded in [mileston
 
 ### Inkscape commit
 
-The pinned commit is in [inkscape.commit](../inkscape.commit). The patch series must apply to it, so move the series in the maintainer working copy `work\inkscape`:
+The pinned commit is in [inkscape.commit](../inkscape.commit). The nightly patch check ([OPERATIONS.md](OPERATIONS.md#nightly-patch-check)) fails once the series no longer applies to upstream master; that is the signal to bump. The patch series must apply to the pinned commit, so move the series in the maintainer working copy `work\inkscape`:
 
 1. Fetch upstream, and rebase branch `msvc` of the superproject onto the new commit: `git rebase --onto <new> <old> msvc`, with `<old>` from `inkscape.commit`. Resolve conflicts patch by patch.
 2. For each submodule with a series (`patches\inkscape\<submodule path>`), the new commit may record another submodule commit. Rebase the submodule's branch `msvc` from the commit the old superproject commit records onto the one the new commit records (`git ls-tree <commit> <submodule path>` shows it); nested submodules the same way, against their parent's recorded commits.
