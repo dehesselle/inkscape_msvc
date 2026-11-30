@@ -18,7 +18,7 @@
       spelling        libspelling's DLL is in the prefix, and enchant from the
                       prefix finds the winspell provider and checks words in
                       en_US (tests\inkscape-features\check-enchant.ps1)
-      pixbuf-loaders  tests\inkscape-features\*.webp, *.jxl and *.heic import
+      pixbuf-loaders  tests\inkscape-features\*.webp, *.jxl, *.heic and *.avif import
                       (gdk-pixbuf loaders) with their size and colors
       nls             --help in German (LANGUAGE=de)
       python          the prefix's Python imports the extensions' packages,
@@ -168,7 +168,8 @@ if ($Features -contains 'pixbuf-loaders') {
     Write-Host '--> pixbuf-loaders'
     foreach ($sample in @(@{ File = 'quadrants.webp'; Width = 64; Height = 48 },
                           @{ File = 'quadrants.jxl'; Width = 64; Height = 48 },
-                          @{ File = 'clap_cropped.heic'; Width = 64; Height = 64 })) {
+                          @{ File = 'clap_cropped.heic'; Width = 64; Height = 64 },
+                          @{ File = 'quadrants.avif'; Width = 64; Height = 48 })) {
         $name = 'import-' + ($sample.File -replace '\.', '-')
         $png = Join-Path $OutDir "$name.png"
         if (Convert-File $name (Join-Path $samples $sample.File) $png @('--export-type=png')) {

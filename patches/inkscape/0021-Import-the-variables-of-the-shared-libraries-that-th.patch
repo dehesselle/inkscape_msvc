@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sat, 28 Nov 2026 23:51:33 +0100
-Subject: [PATCH 21/37] Import the variables of the shared libraries that the
+Subject: [PATCH 21/38] Import the variables of the shared libraries that the
  tests use
 
 With MSVC, the executables and tests can only use a variable of a DLL

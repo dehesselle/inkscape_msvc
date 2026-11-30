@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sun, 29 Nov 2026 12:10:25 +0100
-Subject: [PATCH 26/37] Tests: Do the floating-point checks with awk instead of
+Subject: [PATCH 26/38] Tests: Do the floating-point checks with awk instead of
  bc
 
 The bitmap comparisons of the CLI and rendering tests evaluated two

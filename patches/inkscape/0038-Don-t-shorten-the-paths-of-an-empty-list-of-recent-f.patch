@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Mon, 30 Nov 2026 01:44:16 +0100
+Subject: [PATCH 38/38] Don't shorten the paths of an empty list of recent
+ files
+
+getShortenedPathMap() loops while its iterator isn't copy.end() - 1.
+With no recent files, as on a machine where Inkscape has never opened
+a file, that is an iterator before begin(), which is undefined. MSVC's
+debug runtime stops the start screen there ("cannot seek
+value-initialized vector iterator") when Inkscape starts without a
+file. Return the empty map instead.
+---
+ src/io/recent-files.cpp | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/src/io/recent-files.cpp b/src/io/recent-files.cpp
+index 3ed981b66a1a698b44b43df093407ab6a55467b9..212ef2a1460541b19d5eea489ccd7545b00c1651 100644
+--- a/src/io/recent-files.cpp
++++ b/src/io/recent-files.cpp
+@@ -236,6 +236,11 @@ std::map<Glib::ustring, std::string> getShortenedPathMap(std::vector<Glib::RefPt
+         shortened_path_map[recent_file->get_uri_display()] = recent_file->get_display_name();
+     }
+ 
++    // Without files, copy.end() - 1 below would point before copy.begin().
++    if (copy.empty()) {
++        return shortened_path_map;
++    }
++
+     // Look for duplicate short names. These are the only ones that matter here.
+     auto equal_comparator = [](auto const a, auto const b) -> bool { return a->get_display_name() == b->get_display_name(); };
+     auto it = copy.begin();

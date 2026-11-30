@@ -168,11 +168,12 @@
       ]
     },
     "pixbuf-loaders": {
-      "description": "Import of WebP, HEIF/AVIF and JPEG XL images, and SVG-in-OpenType glyphs (gdk-pixbuf loaders; no Inkscape option)",
+      "description": "Import of WebP, HEIF, AVIF and JPEG XL images, and SVG-in-OpenType glyphs (gdk-pixbuf loaders; no Inkscape option)",
       "dependencies": [
         {
           "name": "libheif",
           "features": [
+            "aom",
             "gdk-pixbuf"
           ]
         },

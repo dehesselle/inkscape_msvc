@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sat, 28 Nov 2026 22:06:47 +0100
-Subject: [PATCH 13/37] Use portable replacements for POSIX functions
+Subject: [PATCH 13/38] Use portable replacements for POSIX functions
 
 strcasecmp, mkdir with a mode, S_IRWXU, ssize_t and <unistd.h> come
 with POSIX and MinGW, but not with MSVC. Use g_ascii_strcasecmp and

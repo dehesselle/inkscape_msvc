@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sun, 29 Nov 2026 11:58:31 +0100
-Subject: [PATCH 25/37] Build the unit tests on Windows
+Subject: [PATCH 25/38] Build the unit tests on Windows
 
 - The unit-test libraries are DLLs. Export their definitions with MSVC
   (inkscape_msvc_export_definitions) so that the linker writes import

@@ -53,7 +53,7 @@ Inkscape's optional features are vcpkg manifest features of this repository ([vc
 | `raster` | *Extensions > Raster* (GraphicsMagick) | `WITH_GRAPHICS_MAGICK` |
 | `gtksourceview` | Syntax highlighting in the XML editor | `WITH_GSOURCEVIEW` |
 | `spelling` | Spell checking with the Windows spell checker (libspelling, enchant) | `WITH_LIBSPELLING` |
-| `pixbuf-loaders` | Import of WebP, HEIF and JPEG XL images; color fonts with SVG glyphs | none (gdk-pixbuf loaders) |
+| `pixbuf-loaders` | Import of WebP, HEIF, AVIF and JPEG XL images; color fonts with SVG glyphs | none (gdk-pixbuf loaders) |
 | `nls` | The translated user interface | `WITH_NLS` |
 | `python` | Python extensions: Python 3.14 from python.org with the packages of the bundled extensions, and PyGObject for extensions with a GTK dialog | none (Python in `bin\`) |
 
