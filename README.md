@@ -4,7 +4,7 @@ Build and debug [Inkscape](https://gitlab.com/inkscape/inkscape) (master, GTK4) 
 
 This repository holds the vcpkg manifest and overlay ports, the CMake presets, a patch series that makes Inkscape compile with MSVC, and the scripts that tie it together.
 
-> **Status:** work in progress. See [docs/milestones.md](docs/milestones.md) for what works today.
+> **Status:** work in progress. Inkscape builds, runs and debugs with every optional feature; [docs/known-issues.md](docs/known-issues.md) lists what doesn't work yet.
 
 ## Quick start
 
@@ -27,4 +27,5 @@ Setup checks the prerequisites, asks which prebuilt dependencies to use, and lis
 - [docs/OPERATIONS.md](docs/OPERATIONS.md): build machines, the CI with its caches, and devlibs releases.
 - [docs/from-scratch-build.md](docs/from-scratch-build.md): time, disk and reproducibility of a full build from scratch.
 - [docs/relocatable-sources.md](docs/relocatable-sources.md): investigation of debugging into the dependencies' sources without the fixed vcpkg root.
-- [docs/milestones.md](docs/milestones.md): milestone plan and log, and the log of the bumps of the pinned versions.
+- [docs/known-issues.md](docs/known-issues.md): known test failures, limitations and open issues, with their causes.
+- [docs/milestones.md](docs/milestones.md): plan and log of the upcoming milestones.

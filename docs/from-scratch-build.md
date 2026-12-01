@@ -60,5 +60,5 @@ The same on all six machines:
 ## Reproducibility
 
 - **Package ABIs:** all 173 packages had the same vcpkg ABI on all six machines, and 171 of them the same ABI as the binary cache built two milestones earlier on another machine (M13); the other two are poppler and poppler-data, which changed in M14. So a binary cache from any build machine serves every other one.
-- **Tests:** after the one-job rerun, every machine had the same 15 ctest failures, all known ([milestones.md](milestones.md#open-items)); the first, parallel run had 24 to 33, the difference being the tests that share output files and a unit test that hung once. All smoke tests and feature checks passed everywhere.
+- **Tests:** after the one-job rerun, every machine had the same 15 ctest failures, all known ([known-issues.md](known-issues.md#known-ctest-failures)); the first, parallel run had 24 to 33, the difference being the tests that share output files and a unit test that hung once. All smoke tests and feature checks passed everywhere.
 - **Archives:** the devlibs and portable archives are not byte-identical between machines (their sizes differ by a few hundred KB): the compiler and linker write timestamps, and the archives record file times.

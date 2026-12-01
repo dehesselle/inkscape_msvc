@@ -119,7 +119,7 @@ tests\run-inkscape-benchmark.ps1 -Prefix C:\work\inkscape\build\msvc-debug,C:\wo
 
 [tests/run-inkscape-benchmark.ps1](../tests/run-inkscape-benchmark.ps1) compares builds on a large generated SVG ([tests/inkscape-bench/make-large-svg.ps1](../tests/inkscape-bench/make-large-svg.ps1): 3000 Bezier paths with gradients, 30 blurred and 20 clipped groups): `--version` and a PNG export from the command line, and in the GUI ([tests/inkscape-bench/bench-gui.ps1](../tests/inkscape-bench/bench-gui.ps1), through `gui-smoke.ps1`) the startup, opening the SVG, and zoom and scroll steps, each until Inkscape is idle again. It reports the median of the runs and writes `results.json` and `results.md` to `logs\inkscape-benchmark\`.
 
-[tests/run-inkscape-ctest.ps1](../tests/run-inkscape-ctest.ps1) runs Inkscape's ctest suite in a build tree (build the tests first with `build-inkscape.ps1 -Build -Target tests`). It puts ImageMagick and Git for Windows' `usr\bin` (bash and the POSIX tools of the CLI and rendering test scripts) on PATH for the run, and with the `python` feature a `python3` for bash that runs the build tree's Python (some checks run Python scripts that use lxml). Logs and a JUnit report go to `logs\inkscape-ctest\<preset>\`. Some CLI tests write the same output files and fail now and then when run in parallel; rerun failures with `-Jobs 1 -CtestArguments --rerun-failed`.
+[tests/run-inkscape-ctest.ps1](../tests/run-inkscape-ctest.ps1) runs Inkscape's ctest suite in the build tree of a Ninja preset (build the tests first with `build-inkscape.ps1 -Build -Target tests`; the `msvc-vs` solution doesn't contain them, see [known-issues.md](known-issues.md#visual-studio-solution-msvc-vs)). It puts ImageMagick and Git for Windows' `usr\bin` (bash and the POSIX tools of the CLI and rendering test scripts) on PATH for the run, and with the `python` feature a `python3` for bash that runs the build tree's Python (some checks run Python scripts that use lxml). Logs and a JUnit report go to `logs\inkscape-ctest\<preset>\`. Some CLI tests write the same output files and fail now and then when run in parallel; rerun failures with `-Jobs 1 -CtestArguments --rerun-failed`. The failures that remain after that are listed with their causes in [known-issues.md](known-issues.md#known-ctest-failures).
 
 ### Footprint
 
@@ -159,7 +159,7 @@ Devlibs built before the change don't fit the new patch series if it needs the c
 
 ## Bumping the pins
 
-Each bump is a deliberate step (DESIGN principle 8). The files named below hold the current values; record each bump (date, from, to, why) in the [bump log](milestones.md#bump-log).
+Each bump is a deliberate step (DESIGN principle 8). The files named below hold the current values. Make each bump a commit of its own whose message says what, from, to and why; `git log -G<pattern> -- <file>` finds the earlier bumps of a pin, e.g. `git log -G'"baseline"' -- vcpkg-configuration.json`.
 
 ### vcpkg baseline
 
@@ -167,8 +167,8 @@ Each bump is a deliberate step (DESIGN principle 8). The files named below hold 
 2. Compare each patched copy of an upstream port with the upstream port at the new baseline: take over upstream's changes, or drop the overlay where upstream now has the fix. Update the baseline in its description.
 3. On a build machine, sync and run `provision-build-machine.ps1` again: it fetches and checks out `C:\ink-vcpkg` at the new baseline, and bootstraps the vcpkg tool version that the baseline pins.
 4. `build-deps.ps1`. Every package rebuilds, because vcpkg's own scripts are part of every ABI: about 1.5 hours on 16 vCPUs ([from-scratch-build.md](from-scratch-build.md)). Versions that changed can need port or patch changes.
-5. Test as after any change to the dependencies (above), and compare the ctest failures with the known ones ([milestones.md](milestones.md#open-items)).
-6. Record the bump, with the vcpkg tool version the baseline pins, in the bump log, and release new devlibs.
+5. Test as after any change to the dependencies (above), and compare the ctest failures with the known ones ([known-issues.md](known-issues.md#known-ctest-failures)).
+6. Commit the bump with the vcpkg tool version the baseline pins in its message, and release new devlibs.
 
 ### Inkscape commit
 
@@ -179,7 +179,7 @@ The pinned commit is in [inkscape.commit](../inkscape.commit). The nightly patch
 3. Write the new commit into `inkscape.commit` and run `scripts\export-patches.ps1`.
 4. On a build machine, `apply-patches.ps1`, then `build-inkscape.ps1 -Build -KeepGoing` for both Ninja presets to collect every new MSVC error in one run. Fix them as new commits in `inkscape\`, export again, and repeat until both build.
 5. Run the smoke test, the feature checks and ctest, and triage new failures.
-6. Record the bump in the bump log. The devlibs stay valid unless the new commit needs newer or additional dependencies (check upstream's CMake for changed minimum versions); then change the dependencies first.
+6. Commit the bump. The devlibs stay valid unless the new commit needs newer or additional dependencies (check upstream's CMake for changed minimum versions); then change the dependencies first.
 
 ### Compiler
 
