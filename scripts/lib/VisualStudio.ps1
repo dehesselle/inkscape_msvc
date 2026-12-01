@@ -16,7 +16,9 @@
     .vsconfig (Get-InkVsComponents): setup.ps1 checks them, and the
     provisioning installs them. Its workload, "Desktop development with
     C++", is what the IDE needs: with only the components, Visual Studio
-    doesn't load a CMake folder.
+    doesn't load a CMake folder. The Build Tools (a compiler without the
+    IDE) can't have it and are checked for the components only; the
+    installer skips the workload when it applies .vsconfig to them.
 #>
 
 $InkVsVersionRange = '[17.0,19.0)'
@@ -78,12 +80,18 @@ function Test-VsWindowsSdk($Instance) {
     return [bool](@($Instance.packages) | Where-Object { $_.id -match $InkVsSdkPattern } | Select-Object -First 1)
 }
 
+# Whether an installation is the Build Tools, which have no IDE.
+function Test-VsBuildTools($Instance) {
+    return $Instance.productId -eq 'Microsoft.VisualStudio.Product.BuildTools'
+}
+
 # The names of the components of $Components that an installation lacks.
 # Any Windows SDK stands for the one that .vsconfig names: developers may
-# have another.
+# have another. The IDE's workloads don't count for the Build Tools.
 function Get-VsMissingComponents($Instance, [string[]]$Components) {
     $missing = @()
     foreach ($id in $Components) {
+        if ($id -like 'Microsoft.VisualStudio.Workload.*' -and (Test-VsBuildTools $Instance)) { continue }
         if ($id -match $InkVsSdkPattern) {
             if (-not (Test-VsWindowsSdk $Instance)) { $missing += 'Windows SDK' }
         } elseif (-not (Test-VsComponent $Instance $id)) {

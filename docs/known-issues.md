@@ -39,7 +39,6 @@ After the one-job rerun (`tests\run-inkscape-ctest.ps1 -Jobs 1 -CtestArguments -
 
 ## Builds
 
-- **Setup on a machine with only the Build Tools** (a build machine provisioned with `-NoIde`) reports that they lack *Desktop development with C++* and prints an installer command with `.vsconfig`, which can't add it: that workload exists only in the Visual Studio products, the Build Tools have their own. Build machines take `apply-patches.ps1` and `build-inkscape.ps1 -Devlibs` instead ([DEVELOPMENT.md](DEVELOPMENT.md#inkscape-and-its-patch-series)); setup is for developers with the IDE.
 - **A configure from source failed twice without a reproducible cause:** once in Visual Studio (pkg-config found no libxslt, though `pkgconf` worked on its own) and once with `build-inkscape.ps1` in a fresh build folder (no pkg-config module found). The second log had no "Running vcpkg install", although the cache had the toolchain's entries, as if the toolchain's include guard (`VCPKG_TOOLCHAIN`) had been set. The next configure passed both times.
 
 ## Not tested yet

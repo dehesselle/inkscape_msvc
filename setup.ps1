@@ -142,22 +142,36 @@ $vsInstaller = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Insta
 $vsconfig = Join-Path $repo '.vsconfig'
 $vsComponents = Get-InkVsComponents $repo
 $vsInstances = @(Get-VisualStudioInstances)
+$vsIdes = @($vsInstances | Where-Object { -not (Test-VsBuildTools $_) })
+$installCommunity = ("Install Visual Studio Community (https://visualstudio.microsoft.com/vs/community/) with the workload`n" +
+    "`"Desktop development with C++`", or import $vsconfig in the Visual Studio Installer.")
+function Get-VsLacks($Instance) {
+    return "$($Instance.displayName) $($Instance.installationVersion) lacks: $(@(Get-VsMissingComponents $Instance $vsComponents) -join ', ')"
+}
+# The installer skips .vsconfig's workload on the Build Tools and adds the rest.
+function Get-VsModifyFix($Instance) {
+    return ("Add them with the Visual Studio Installer (it asks for administrator rights):`n" +
+        "& `"$vsInstaller`" modify --installPath `"$($Instance.installationPath)`" --config `"$vsconfig`"")
+}
+# A complete Visual Studio first; the Build Tools build too, without the IDE.
 $vs = $null
-foreach ($instance in $vsInstances) {
+foreach ($instance in @($vsIdes) + @($vsInstances | Where-Object { Test-VsBuildTools $_ })) {
     if (-not @(Get-VsMissingComponents $instance $vsComponents).Count) { $vs = $instance; break }
 }
-if ($vs) {
+if ($vs -and -not (Test-VsBuildTools $vs)) {
     Add-Check ok "$($vs.displayName) $($vs.installationVersion): Desktop development with C++, C++ CMake tools, Windows SDK"
+} elseif ($vs) {
+    Add-Check ok "$($vs.displayName) $($vs.installationVersion): MSVC, C++ CMake tools, Windows SDK"
+    if ($vsIdes.Count) {
+        Add-Check warn "$(Get-VsLacks $vsIdes[0]); build from the command line (scripts\build-inkscape.ps1) or add them" (Get-VsModifyFix $vsIdes[0])
+    } else {
+        Add-Check warn 'No Visual Studio to open Inkscape in; build from the command line (scripts\build-inkscape.ps1) or' $installCommunity
+    }
 } elseif ($vsInstances.Count) {
-    $instance = $vsInstances[0]
-    $lacks = @(Get-VsMissingComponents $instance $vsComponents)
-    Add-Check missing "$($instance.displayName) $($instance.installationVersion) lacks: $($lacks -join ', ')" (
-        "Add them with the Visual Studio Installer (it asks for administrator rights):`n" +
-        "& `"$vsInstaller`" modify --installPath `"$($instance.installationPath)`" --config `"$vsconfig`"")
+    $instance = if ($vsIdes.Count) { $vsIdes[0] } else { $vsInstances[0] }
+    Add-Check missing (Get-VsLacks $instance) (Get-VsModifyFix $instance)
 } else {
-    Add-Check missing 'Visual Studio 2022 or 2026 with C++' (
-        "Install Visual Studio Community (https://visualstudio.microsoft.com/vs/community/) with the workload`n" +
-        "`"Desktop development with C++`", or import $vsconfig in the Visual Studio Installer.")
+    Add-Check missing 'Visual Studio 2022 or 2026 with C++' $installCommunity
 }
 
 if ($vs -and -not (Test-VsComponent $vs $InkVsClangComponent)) {
@@ -527,6 +541,12 @@ if (-not (Test-Path $launch)) {
 }
 
 Write-Host ''
+if ($vs -and (Test-VsBuildTools $vs)) {
+    Write-Host 'Done. Next, build from the command line:'
+    Write-Host "    scripts\build-inkscape.ps1 -InkscapeDir `"$InkscapeDir`" -Preset msvc-relwithdebinfo -Build"
+    Write-Host '(or -Preset msvc-debug); Inkscape is then build\<preset>\bin\inkscape.exe.'
+    exit 0
+}
 Write-Host 'Done. Next, in Visual Studio: File > Open > Folder:'
 Write-Host "    $InkscapeDir"
 Write-Host 'pick the configure preset (msvc-debug or msvc-relwithdebinfo), select'
