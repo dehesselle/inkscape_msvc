@@ -249,9 +249,12 @@ jobs:
           & $env:CCACHE_EXE --show-stats
           exit $code
 
+      # The runner image's Firefox creates its user folders and registry
+      # key by itself now and then while the job runs.
       - name: Footprint check
         run: |
-          & .\tests\check-footprint.ps1 -Compare "$env:RUNNER_TEMP\footprint.json" -Allow $env:INKSCAPE_DIR, $env:CCACHE_DIR
+          & .\tests\check-footprint.ps1 -Compare "$env:RUNNER_TEMP\footprint.json" -Allow $env:INKSCAPE_DIR, $env:CCACHE_DIR `
+              -Ignore "path|$env:LOCALAPPDATA\Mozilla", "path|$env:APPDATA\Mozilla", 'reg|HKEY_CURRENT_USER\Software\Mozilla'
           exit $LASTEXITCODE
 
       - name: Smoke test

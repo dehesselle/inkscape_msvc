@@ -126,10 +126,10 @@ tests\run-inkscape-benchmark.ps1 -Prefix C:\work\inkscape\build\msvc-debug,C:\wo
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\check-footprint.ps1 -Save $env:TEMP\footprint.json
 # setup.ps1, build-inkscape.ps1 ...
-& tests\check-footprint.ps1 -Compare $env:TEMP\footprint.json [-Allow <folder>,...]
+& tests\check-footprint.ps1 -Compare $env:TEMP\footprint.json [-Allow <folder>,...] [-Ignore <entry>,...]
 ```
 
-[tests/check-footprint.ps1](../tests/check-footprint.ps1) checks DESIGN principle 14: that setting up and building changed nothing outside this clone, `C:\ink-vcpkg` and the folders in `-Allow`. It compares the top level of every fixed drive, the user profile, `%LOCALAPPDATA%`, `%APPDATA%` and `%TEMP%`, every file in vcpkg's user folders (`%LOCALAPPDATA%\vcpkg`, `%APPDATA%\vcpkg`, `%TEMP%\vcpkg`), the user and machine environment, the keys at the top of `HKCU\Software` and `HKLM\SOFTWARE`, and the installed programs, and exits with 1 on any difference. Compare before running Inkscape, which keeps its own preferences and font cache in the profile. The CI's inkscape job runs it around `setup.ps1` and the build.
+[tests/check-footprint.ps1](../tests/check-footprint.ps1) checks DESIGN principle 14: that setting up and building changed nothing outside this clone, `C:\ink-vcpkg` and the folders in `-Allow`. It compares the top level of every fixed drive, the user profile, `%LOCALAPPDATA%`, `%APPDATA%` and `%TEMP%`, every file in vcpkg's user folders (`%LOCALAPPDATA%\vcpkg`, `%APPDATA%\vcpkg`, `%TEMP%\vcpkg`), the user and machine environment, the keys at the top of `HKCU\Software` and `HKLM\SOFTWARE`, and the installed programs, and exits with 1 on any difference. `-Ignore` names entries that something else on the machine changes by itself, as the snapshot writes them (`path|<folder>`, `reg|<key>`; an entry also covers everything below it): their changes are listed but don't fail the check. Compare before running Inkscape, which keeps its own preferences and font cache in the profile. The CI's inkscape job runs it around `setup.ps1` and the build.
 
 ## GUI programs
 
