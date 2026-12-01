@@ -262,6 +262,27 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-inkscape-smoke.ps1 -Prefix "$env:INKSCAPE_DIR\build\${{ matrix.preset }}\inkscape"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # The portable archive, at upstream's dist-win-7z settings (about 10 GB
+      # of memory), unpacked again for a smoke test.
+      - name: Package
+        if: matrix.preset == 'msvc-relwithdebinfo'
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package-inkscape.ps1 -BuildDir "$env:INKSCAPE_DIR\build\${{ matrix.preset }}" -OutputDir C:\ci\package -LogDir logs\package
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Smoke test of the archive
+        if: matrix.preset == 'msvc-relwithdebinfo'
+        run: |
+          $archives = @(Get-ChildItem C:\ci\package -Filter *.7z)
+          if ($archives.Count -ne 1) { throw "Expected one archive in C:\ci\package, found $($archives.Count)." }
+          $archive = $archives[0]
+          $expected = (Get-Content "$($archive.FullName).sha256").Split(' ')[0]
+          if ((Get-FileHash -Algorithm SHA256 $archive.FullName).Hash -ne $expected) { throw "$($archive.Name) doesn't match its .sha256." }
+          & 'C:\Program Files\7-Zip\7z.exe' x -bso0 -bsp0 -oC:\ci\portable $archive.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-inkscape-smoke.ps1 -Prefix C:\ci\portable\inkscape
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Save ccache
         if: always() && env.SAVE_CACHE == 'true' && steps.ccache-restore.outcome == 'success'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -283,6 +304,17 @@ jobs:
           name: inkscape-${{ matrix.preset }}
           path: ${{ env.INKSCAPE_DIR }}\build\${{ matrix.preset }}\inkscape
           if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.preset == 'msvc-relwithdebinfo'
+        with:
+          name: inkscape-portable
+          path: |
+            C:\ci\package\*.7z
+            C:\ci\package\*.7z.sha256
+          if-no-files-found: error
+          compression-level: 0
           retention-days: 14
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
