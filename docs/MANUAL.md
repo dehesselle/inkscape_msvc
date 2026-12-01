@@ -20,12 +20,12 @@ cd inkscape_msvc
 
 ```text
 ==> Dependencies
-    1) prebuilt 2026.12.01    411 MB  (matches this checkout)
+    1) prebuilt 2026.12.01    390 MB  (matches this checkout)
     2) build from source with vcpkg (about 1.5 hours on 16 cores, on the first configure)
     Select [1-2, Enter = 1]:
 
 ==> Setup will
-    download inkscape-devlibs-msvc-x64-2026.12.01.7z (411 MB) -> C:\src\inkscape_msvc\devlibs
+    download inkscape-devlibs-msvc-x64-2026.12.01.7z (390 MB) -> C:\src\inkscape_msvc\devlibs
     check and unpack the devlibs (about 2.5 GB) -> C:\src\inkscape_msvc\devlibs\inkscape-devlibs-msvc-x64-2026.12.01
     unpack the dependencies' sources (about 420 MB, for the debugger) -> C:\ink-vcpkg\buildtrees
     clone Inkscape (about 2 GB) -> C:\src\inkscape_msvc\inkscape, with the MSVC patches on branch msvc
@@ -35,7 +35,7 @@ cd inkscape_msvc
     Proceed? [Y/n]:
 ```
 
-It took 2.5 minutes on a fresh machine (8 cores). Then open `inkscape\` in Visual Studio ([below](#building-and-debugging-in-visual-studio)).
+It took about 3 minutes on a fresh machine, with the download from GitHub. Then open `inkscape\` in Visual Studio ([below](#building-and-debugging-in-visual-studio)).
 
 ### What setup writes
 
