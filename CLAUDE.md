@@ -3,7 +3,7 @@
 This repo makes Inkscape master (GTK4) build and debug natively with MSVC and Visual Studio, with dependencies from vcpkg.
 
 - Read docs/DESIGN.md before architectural changes and respect its core principles.
-- docs/milestones.md is the plan and the log; record each milestone's result there, and each bump of a pinned version in its bump log.
+- docs/milestones.md is the plan and the log; record each milestone's result there, and each bump of a pinned version in its bump log. Milestones run with the `milestones` skill.
 - Nothing builds on the local machine. Builds and tests run on Exoscale Windows devboxes (exoscale-devbox skill); the primary box is `cpu.huge` with a 200 GB disk.
 
 @docs/DEVELOPMENT.md
