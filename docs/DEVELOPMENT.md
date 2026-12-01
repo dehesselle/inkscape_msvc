@@ -14,7 +14,7 @@ It installs:
 
 - **Visual Studio 2022 Build Tools 17.14.45** (MSVC 14.44) from Microsoft's fixed-version bootstrapper. This is the compiler for vcpkg and all our builds. It is pinned because vcpkg's binary cache keys include a hash of the compiler binary, and devlibs must always come from the same toolset. With the *C++ Clang Compiler for Windows* (clang-cl 19.1.5), which only the `libspelling` port uses (see [ports/README.md](../ports/README.md)).
 - **Visual Studio 2022 Community** as the IDE, following its release channel (Microsoft offers no fixed-version Community bootstrapper), with the same components. `-NoIde` skips it. An installation that lacks a component of the list (one added later) gets it through the Visual Studio Installer's `modify`, which keeps its version.
-- Git, Python and 7-Zip at pinned versions. Inkscape's build runs Python scripts (found by CMake's FindPython3).
+- Git, Python and 7-Zip at pinned versions. Inkscape's build runs Python scripts: with the `python` feature, the dependencies' Python (set in the presets), otherwise the one CMake's FindPython3 finds.
 - ImageMagick (portable, in `C:\Program Files\ImageMagick`, with `convert.exe` added) for Inkscape's CLI and rendering tests. It is not on PATH, because Windows has a `convert.exe` of its own.
 - Debugging Tools for Windows (in `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64`) from the Windows SDK installer. Building the dependencies needs their `srcsrv\srctool.exe`, which lists the source files of a PDB ([DESIGN.md](DESIGN.md), *Dependency sources*); `cdb.exe` gets stack traces of crashes over SSH, e.g. `cdb -g -G -c "g; kn 30; q" program.exe`.
 - vcpkg in `C:\ink-vcpkg`, checked out at the baseline from [vcpkg-configuration.json](../vcpkg-configuration.json). vcpkg keeps its downloads (sources and tools, among them its private MSYS2) in its default folder `C:\ink-vcpkg\downloads`, as on developer machines and in the CI.
@@ -24,11 +24,11 @@ It sets these machine environment variables:
 | Variable | Value |
 | --- | --- |
 | `VCPKG_ROOT` | `C:\ink-vcpkg` |
-| `VCPKG_DEFAULT_BINARY_CACHE` | `C:\vcpkg-cache` |
-| `VCPKG_BINARY_SOURCES` | `clear;files,C:\vcpkg-cache,readwrite` |
+| `VCPKG_DEFAULT_BINARY_CACHE` | `C:\ink-vcpkg\archives` |
+| `VCPKG_BINARY_SOURCES` | `clear;files,C:\ink-vcpkg\archives,readwrite` |
 | `VCPKG_VISUAL_STUDIO_PATH` | the Build Tools installation (or a Visual Studio of the same version, see below), so vcpkg ignores the newer Community toolset |
 
-It also enables long paths and adds Defender exclusions for the build folders. `-NoTestTools` skips ImageMagick, which only the tests need (the CI's devlibs job uses it). With `-AutologonPasswordFile <file>` it configures autologon, so GUI programs can be started in an interactive desktop session for screenshots. A second run reports `Changes: none`.
+The binary cache is the folder that the presets give builds from source, so a configure from source finds what `build-deps.ps1` built, on build machines and in the CI alike. The vcpkg clone is made the same way as by `setup.ps1 -FromSource` (`Update-VcpkgClone` in [scripts/lib/Vcpkg.ps1](../scripts/lib/Vcpkg.ps1)): cloned into the folder (also when it holds the binary cache already), checked out at the baseline, with the vcpkg tool that the baseline pins and its telemetry off. It also enables long paths and adds Defender exclusions for the build folders. `-NoTestTools` skips ImageMagick, which only the tests need (the CI's devlibs job uses it). With `-AutologonPasswordFile <file>` it configures autologon, so GUI programs can be started in an interactive desktop session for screenshots. A second run reports `Changes: none`.
 
 The compiler hash in vcpkg's cache keys depends on the compiler binary, not its install path: a box with the same Build Tools version gets cache hits from another box's cache.
 
@@ -116,6 +116,16 @@ tests\run-inkscape-benchmark.ps1 -Prefix C:\work\inkscape\build\msvc-debug,C:\wo
 [tests/run-inkscape-benchmark.ps1](../tests/run-inkscape-benchmark.ps1) compares builds on a large generated SVG ([tests/inkscape-bench/make-large-svg.ps1](../tests/inkscape-bench/make-large-svg.ps1): 3000 Bezier paths with gradients, 30 blurred and 20 clipped groups): `--version` and a PNG export from the command line, and in the GUI ([tests/inkscape-bench/bench-gui.ps1](../tests/inkscape-bench/bench-gui.ps1), through `gui-smoke.ps1`) the startup, opening the SVG, and zoom and scroll steps, each until Inkscape is idle again. It reports the median of the runs and writes `results.json` and `results.md` to `logs\inkscape-benchmark\`.
 
 [tests/run-inkscape-ctest.ps1](../tests/run-inkscape-ctest.ps1) runs Inkscape's ctest suite in a build tree (build the tests first with `build-inkscape.ps1 -Build -Target tests`). It puts ImageMagick and Git for Windows' `usr\bin` (bash and the POSIX tools of the CLI and rendering test scripts) on PATH for the run, and with the `python` feature a `python3` for bash that runs the build tree's Python (some checks run Python scripts that use lxml). Logs and a JUnit report go to `logs\inkscape-ctest\<preset>\`. Some CLI tests write the same output files and fail now and then when run in parallel; rerun failures with `-Jobs 1 -CtestArguments --rerun-failed`.
+
+### Footprint
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\check-footprint.ps1 -Save $env:TEMP\footprint.json
+# setup.ps1, build-inkscape.ps1 ...
+& tests\check-footprint.ps1 -Compare $env:TEMP\footprint.json [-Allow <folder>,...]
+```
+
+[tests/check-footprint.ps1](../tests/check-footprint.ps1) checks DESIGN principle 14: that setting up and building changed nothing outside this clone, `C:\ink-vcpkg` and the folders in `-Allow`. It compares the top level of every fixed drive, the user profile, `%LOCALAPPDATA%`, `%APPDATA%` and `%TEMP%`, every file in vcpkg's user folders (`%LOCALAPPDATA%\vcpkg`, `%APPDATA%\vcpkg`, `%TEMP%\vcpkg`), the user and machine environment, the keys at the top of `HKCU\Software` and `HKLM\SOFTWARE`, and the installed programs, and exits with 1 on any difference. Compare before running Inkscape, which keeps its own preferences and font cache in the profile. The CI's inkscape job runs it around `setup.ps1` and the build.
 
 ## GUI programs
 

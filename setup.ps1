@@ -5,9 +5,9 @@
 .DESCRIPTION
     Runs in three steps and changes nothing before you confirm:
 
-    1. Prerequisites. Checks Windows, Git, Python and Visual Studio 2022 or
-       2026 with the C++ tools, and says how to fix what is missing. It
-       installs nothing. -Check stops here.
+    1. Prerequisites. Checks Windows, Git and Visual Studio 2022 or 2026
+       with the C++ tools, and says how to fix what is missing. It installs
+       nothing. -Check stops here.
     2. Dependencies. Asks where Inkscape's dependencies come from: a
        prebuilt release of them (the "devlibs"; by default the newest one
        that matches this checkout), or a build from source with vcpkg on the
@@ -15,13 +15,16 @@
     3. Plan. Lists everything it is going to do and where, and asks before
        it starts (-Yes: without asking).
 
-    Then it downloads and unpacks the devlibs into devlibs\ of this clone,
-    clones Inkscape into inkscape\ of this clone with the MSVC patches on
-    branch "msvc", writes the presets Visual Studio reads, and unpacks the
-    dependencies' sources into C:\ink-vcpkg\buildtrees, where their debug
-    information expects them. The clone and C:\ink-vcpkg are all it writes
-    to. It needs no administrator rights and changes no environment
-    variables, PATH, registry or installed software.
+    Then it downloads and unpacks the devlibs into devlibs\ of this clone
+    and their sources into C:\ink-vcpkg\buildtrees, where their debug
+    information expects them; or, for a build from source, it clones vcpkg
+    into C:\ink-vcpkg at the version this repository pins. It clones
+    Inkscape into inkscape\ of this clone with the MSVC patches on branch
+    "msvc" and writes the presets Visual Studio reads. The clone and
+    C:\ink-vcpkg are all it writes to; vcpkg's binary cache is in
+    C:\ink-vcpkg\archives, and its telemetry is off. It needs no
+    administrator rights and changes no environment variables, PATH,
+    registry or installed software.
 
     Run it again after pulling this repository: it moves the checkout to the
     new patch series and keeps a branch of your own.
@@ -43,7 +46,8 @@
     folder, such as one made with scripts\export-devlibs.ps1.
 
 .PARAMETER FromSource
-    Build the dependencies from source with the vcpkg clone in C:\ink-vcpkg.
+    Build the dependencies from source on the first configure, with vcpkg
+    in C:\ink-vcpkg (cloned or moved to the pinned baseline by setup).
 
 .PARAMETER Features
     The optional features (vcpkg.json, docs\MANUAL.md): by default every
@@ -94,7 +98,7 @@ if ($Version) {
     $Version = $Version.TrimStart('v')
     if ($Version -notmatch '^\d{4}\.\d{2}\.\d{2}$') { throw "-Version takes a release version YYYY.MM.DD, not '$Version'." }
 }
-$baseline = ((Get-Content -Raw (Join-Path $repo 'vcpkg-configuration.json') | ConvertFrom-Json).'default-registry').baseline
+$baseline = Get-VcpkgBaseline $repo
 
 function Write-Step([string]$Message) { Write-Host ''; Write-Host "==> $Message" }
 function Test-Interactive { return [Environment]::UserInteractive -and -not [Console]::IsInputRedirected }
@@ -143,15 +147,6 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
     Add-Check missing 'Git' 'Install Git for Windows: https://git-scm.com/download/win'
 }
 
-# The python.exe in WindowsApps is the Microsoft Store installer stub.
-$python = Get-Command python, py -ErrorAction SilentlyContinue |
-    Where-Object { $_.Source -notlike '*\WindowsApps\*' } | Select-Object -First 1
-if ($python) {
-    Add-Check ok "Python: $($python.Source)"
-} else {
-    Add-Check missing 'Python 3' 'Inkscape''s build runs Python scripts. Install it from https://www.python.org/downloads/windows/ with "Add python.exe to PATH".'
-}
-
 $vsInstaller = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\setup.exe'
 $vsconfig = Join-Path $repo '.vsconfig'
 $vsInstances = @(Get-VisualStudioInstances)
@@ -192,38 +187,31 @@ if (Test-Path (Join-Path $kits 'Debuggers\x64\srcsrv\srctool.exe')) {
         '(https://learn.microsoft.com/windows/apps/windows-sdk/downloads) and select only "Debugging Tools for Windows".') -For source
 }
 
-$vcpkgToolchain = Join-Path $VcpkgRoot 'scripts\buildsystems\vcpkg.cmake'
-if (Test-Path $vcpkgToolchain) {
-    $head = (Invoke-NativeQuiet git @('-C', $VcpkgRoot, 'rev-parse', 'HEAD')).Output | Select-Object -First 1
-    if ($head -eq $baseline) {
-        Add-Check ok "vcpkg in $VcpkgRoot at the baseline $($baseline.Substring(0, 10))" -For source
-    } else {
-        Add-Check warn "vcpkg in $VcpkgRoot is not at the baseline $($baseline.Substring(0, 10)); its packages would differ from the tested ones" (
-            "git -C $VcpkgRoot fetch origin; git -C $VcpkgRoot checkout $baseline") -For source
-    }
+# Setup brings the vcpkg clone to the baseline itself (Update-VcpkgClone).
+$vcpkgClone = Get-VcpkgClone $baseline
+$baselineShort = $baseline.Substring(0, 10)
+if ($vcpkgClone.AtBaseline -and $vcpkgClone.Tool) {
+    Add-Check ok "vcpkg in $VcpkgRoot at the baseline $baselineShort" -For source
+} elseif ($vcpkgClone.Clone) {
+    Add-Check info "vcpkg in $VcpkgRoot is not at the baseline $baselineShort; setup moves it there" -For source
 } else {
-    $fix = if (Test-Path $VcpkgRoot) {
-        # The folder holds the dependencies' sources already; git clone
-        # refuses a folder that isn't empty.
-        "git -C $VcpkgRoot init; git -C $VcpkgRoot remote add origin https://github.com/microsoft/vcpkg`n" +
-        "git -C $VcpkgRoot fetch origin; git -C $VcpkgRoot checkout $baseline`n" +
-        "$VcpkgRoot\bootstrap-vcpkg.bat -disableMetrics"
-    } else {
-        "git clone https://github.com/microsoft/vcpkg $VcpkgRoot; git -C $VcpkgRoot checkout $baseline`n" +
-        "$VcpkgRoot\bootstrap-vcpkg.bat -disableMetrics"
-    }
-    Add-Check missing "vcpkg in $VcpkgRoot, where every package must be built (docs\DESIGN.md)" $fix -For source
+    Add-Check info "no vcpkg in $VcpkgRoot yet; setup clones it" -For source
 }
-$foreignVcpkg = @('VCPKG_BINARY_SOURCES', 'VCPKG_DEFAULT_BINARY_CACHE', 'VCPKG_OVERLAY_PORTS', 'VCPKG_OVERLAY_TRIPLETS') |
+$ignoredVcpkg = @('VCPKG_BINARY_SOURCES', 'VCPKG_DEFAULT_BINARY_CACHE') | Where-Object { [Environment]::GetEnvironmentVariable($_) }
+if ($ignoredVcpkg) {
+    Add-Check info "$($ignoredVcpkg -join ', '): set, but not used by the build, which caches in $InkVcpkgBinaryCache" -For source
+}
+$usedVcpkg = @('VCPKG_OVERLAY_PORTS', 'VCPKG_OVERLAY_TRIPLETS', 'VCPKG_DEFAULT_HOST_TRIPLET', 'VCPKG_FEATURE_FLAGS', 'VCPKG_VISUAL_STUDIO_PATH') |
     Where-Object { [Environment]::GetEnvironmentVariable($_) }
-if ($foreignVcpkg) {
-    Add-Check info "$($foreignVcpkg -join ', ') set; vcpkg uses them too" -For source
+if ($usedVcpkg) {
+    Add-Check info "$($usedVcpkg -join ', '): set, and used by vcpkg in the build too" -For source
 }
 
 $drive = Get-PSDrive ([IO.Path]::GetPathRoot($repo).Substring(0, 1))
 $freeGb = [math]::Round($drive.Free / 1GB)
-if ($freeGb -ge 15) { Add-Check ok "$freeGb GB free on $($drive.Name):" }
-else { Add-Check warn "$freeGb GB free on $($drive.Name):; the devlibs, the checkout and one build tree take about 12 GB" }
+if ($freeGb -ge 20) { Add-Check ok "$freeGb GB free on $($drive.Name):" }
+else { Add-Check warn ("$freeGb GB free on $($drive.Name):; the dependencies, the checkout and one build tree take about 12 GB " +
+    '(built from source: 15 GB, and more while the dependencies build)') }
 
 try {
     if ((Get-MpComputerStatus -ErrorAction Stop).RealTimeProtectionEnabled) {
@@ -394,8 +382,17 @@ if ($kind -eq 'devlibs') {
         $plan.Add("unpack the dependencies' sources (about 420 MB, for the debugger) -> $buildtrees")
     }
 } else {
-    $plan.Add("use vcpkg in ${VcpkgRoot}: the first configure builds the dependencies into $(Join-Path $repo 'vcpkg_installed'),")
-    $plan.Add("  with vcpkg's downloads and build files in $VcpkgRoot and its binary cache in $(Join-Path $env:LOCALAPPDATA 'vcpkg\archives')")
+    if (-not $vcpkgClone.Clone) {
+        $plan.Add("clone vcpkg (about 150 MB) ->$VcpkgRoot at the baseline $baselineShort, and download its tool")
+    } elseif (-not $vcpkgClone.AtBaseline) {
+        $plan.Add("move vcpkg in $VcpkgRoot to the baseline $baselineShort (fetching it if needed)")
+    } elseif (-not $vcpkgClone.Tool) {
+        $plan.Add("download the vcpkg tool that $VcpkgRoot pins")
+    }
+    $downloads = if ($env:VCPKG_DOWNLOADS) { "$env:VCPKG_DOWNLOADS (VCPKG_DOWNLOADS)" } else { Join-Path $VcpkgRoot 'downloads' }
+    $plan.Add("build the dependencies on the first configure -> $(Join-Path $repo 'vcpkg_installed'),")
+    $plan.Add("  with vcpkg's binary cache in $InkVcpkgBinaryCache, its downloads in $downloads,")
+    $plan.Add("  its build files in $VcpkgRoot, and its telemetry off")
 }
 if (Test-Path (Join-Path $InkscapeDir '.git')) {
     $current = (Invoke-NativeQuiet git @('-C', $InkscapeDir, 'symbolic-ref', '--quiet', '--short', 'HEAD')).Output | Select-Object -First 1
@@ -412,7 +409,6 @@ foreach ($line in $plan) { Write-Host "    $line" }
 Write-Host '    and change nothing else: no administrator rights, environment variables, PATH, registry or installed software.'
 $remove = @($repo, $VcpkgRoot)
 if (-not $InkscapeDir.StartsWith($repo + '\', [StringComparison]::OrdinalIgnoreCase)) { $remove += $InkscapeDir }
-if ($kind -eq 'source') { $remove += (Join-Path $env:LOCALAPPDATA 'vcpkg\archives') }
 Write-Host "    To remove everything later, delete $($remove -join ', ')."
 if ((Read-Answer 'Proceed? [Y/n]' 'y') -notmatch '^(y|yes)$') { Write-Host 'Nothing done.'; exit 1 }
 
@@ -484,6 +480,12 @@ if ($devlibsRoot) {
     }
 }
 
+if ($kind -eq 'source') {
+    Write-Step "vcpkg in $VcpkgRoot"
+    $changes = @(Update-VcpkgClone $baseline)
+    if ($changes) { foreach ($c in $changes) { Write-Host "    $c" } } else { Write-Host "    at the baseline $baselineShort" }
+}
+
 Write-Host ''
 & (Join-Path $repo 'scripts\prepare-inkscape.ps1') -InkscapeDir $InkscapeDir
 
@@ -492,6 +494,20 @@ $presetArgs = @{ InkscapeDir = $InkscapeDir }
 if ($devlibsRoot) { $presetArgs.Devlibs = $devlibsRoot } else { $presetArgs.FromSource = $true }
 if ($PSBoundParameters.ContainsKey('Features')) { $presetArgs.Features = $Features }
 & (Join-Path $repo 'scripts\write-presets.ps1') @presetArgs
+$presets = Get-Content -Raw (Join-Path $InkscapeDir 'CMakeUserPresets.json') | ConvertFrom-Json
+$base = @($presets.configurePresets | Where-Object { $_.name -eq 'msvc-base' })[0]
+# The build runs Python scripts, with the dependencies' Python when they have
+# the python feature (every release does); only without it does it need one
+# from the system. The python.exe in WindowsApps is the Microsoft Store
+# installer stub.
+if (-not $base.cacheVariables.Python3_EXECUTABLE) {
+    $python = Get-Command python, py -ErrorAction SilentlyContinue |
+        Where-Object { $_.Source -notlike '*\WindowsApps\*' } | Select-Object -First 1
+    if (-not $python) {
+        Write-Warning ('These dependencies lack the feature python, so the build needs a Python 3. ' +
+            'Install it from https://www.python.org/downloads/windows/ with "Add python.exe to PATH".')
+    }
+}
 
 # The startup items "Inkscape" and "Inkview" for Visual Studio's Open Folder
 # mode, among the target names in the startup item list (which also has every

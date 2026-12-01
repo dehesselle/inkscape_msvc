@@ -18,7 +18,12 @@
       installed tree; nothing is built.
     - from source (-FromSource): the toolchain of the vcpkg clone in
       C:\ink-vcpkg installs this repository's manifest into -InstallRoot on
-      the first configure (vcpkg manifest mode).
+      the first configure (vcpkg manifest mode). The presets' environment
+      makes C:\ink-vcpkg\archives vcpkg's only binary cache, whatever the
+      developer's VCPKG_BINARY_SOURCES says (scripts\lib\Vcpkg.ps1).
+
+    With the python feature, the build runs its Python scripts with the
+    dependencies' Python (tools\inkscape-python), so it needs no other.
 
     The file records the choice of dependencies and features in its vendor
     section ("inkscape_msvc"). Without -Devlibs or -FromSource, and without
@@ -90,6 +95,7 @@ if ($Devlibs) {
         '@MANIFEST_MODE@' = 'OFF'
         '@MANIFEST_DIR@'  = ''
         '@INSTALLED_DIR@' = ConvertTo-CMakePath (Join-Path $Devlibs 'installed')
+        '@ENVIRONMENT@'   = ''
     }
     # The devlibs have what they were exported with; older ones record no
     # features (core only).
@@ -116,6 +122,7 @@ if ($Devlibs) {
         '@MANIFEST_MODE@' = 'ON'
         '@MANIFEST_DIR@'  = ConvertTo-CMakePath $repo
         '@INSTALLED_DIR@' = ConvertTo-CMakePath $InstallRoot
+        '@ENVIRONMENT@'   = '        "VCPKG_BINARY_SOURCES": ' + (ConvertTo-Json -Compress -InputObject "clear;files,$InkVcpkgBinaryCache,readwrite")
     }
     $Features = Resolve-Features $repo $Features
 }
@@ -125,6 +132,11 @@ $values['@REPO_DIR@'] = ConvertTo-CMakePath $repo
 $values['@DEPENDENCIES@'] += '; features: ' + $(if ($Features.Count) { $Features -join ', ' } else { 'none' })
 $values['@MANIFEST_FEATURES@'] = $Features -join ';'
 $options = Get-FeatureOptions $repo $Features
+if ($Features -contains 'python') {
+    # The installed tree has it before FindPython3 runs: the toolchain
+    # installs the manifest at the first project().
+    $options['Python3_EXECUTABLE'] = $values['@INSTALLED_DIR@'] + '/x64-windows/tools/inkscape-python/python.exe'
+}
 $values['@FEATURE_OPTIONS@'] = (@($options.Keys | ForEach-Object { '        "{0}": "{1}",' -f $_, $options[$_] }) -join "`n")
 
 # The recorded choice: the devlibs (null: from source) and the features

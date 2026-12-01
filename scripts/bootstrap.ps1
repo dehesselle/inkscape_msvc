@@ -38,7 +38,6 @@
 [CmdletBinding()]
 param(
     [string]$ConfigFile,
-    [string]$BinaryCache = 'C:\vcpkg-cache',
     [string]$WorkRoot = 'C:\work',
     [string]$AutologonPasswordFile,
     [switch]$NoIde,
@@ -47,9 +46,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$scriptsDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+. (Join-Path $scriptsDir 'lib\Native.ps1')
+. (Join-Path $scriptsDir 'lib\Vcpkg.ps1')
 # The fixed vcpkg root (docs/DESIGN.md): the dependencies' PDBs record their
 # source paths below it, and developers get the sources at those paths.
-$VcpkgRoot = 'C:\ink-vcpkg'
+$VcpkgRoot = $InkVcpkgRoot
 $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest is very slow with a progress bar in PS 5.1
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
@@ -111,12 +113,6 @@ $DownloadDir = Join-Path $env:TEMP 'inkscape-msvc-bootstrap'
 function Write-Step([string]$Message) { Write-Host "==> $Message" }
 function Write-Ok([string]$Message)   { Write-Host "    ok: $Message" }
 function Add-Change([string]$Message) { Write-Host "    changed: $Message"; $script:Changes.Add($Message) }
-
-function Invoke-Native {
-    param([Parameter(Mandatory)][string]$FilePath, [string[]]$ArgumentList = @())
-    & $FilePath @ArgumentList
-    if ($LASTEXITCODE -ne 0) { throw "'$FilePath $($ArgumentList -join ' ')' failed with exit code $LASTEXITCODE" }
-}
 
 function Get-Download([string]$Url, [string]$Sha256, [string]$FileName) {
     New-Item -ItemType Directory -Force $DownloadDir | Out-Null
@@ -203,7 +199,7 @@ Write-Step 'Long path support'
 [void](Set-RegistryValue 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' 'LongPathsEnabled' 1 'DWord')
 
 Write-Step 'Folders'
-foreach ($dir in @($WorkRoot, (Join-Path $WorkRoot 'logs'), $BinaryCache)) {
+foreach ($dir in @($WorkRoot, (Join-Path $WorkRoot 'logs'), $InkVcpkgBinaryCache)) {
     if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force $dir | Out-Null; Add-Change "created $dir" }
     else { Write-Ok $dir }
 }
@@ -211,7 +207,7 @@ foreach ($dir in @($WorkRoot, (Join-Path $WorkRoot 'logs'), $BinaryCache)) {
 if (-not $SkipDefenderExclusions -and (Get-Command Add-MpPreference -ErrorAction SilentlyContinue)) {
     Write-Step 'Defender exclusions for build folders (large speedup for compilers)'
     $existing = @((Get-MpPreference).ExclusionPath)
-    foreach ($dir in @($WorkRoot, $VcpkgRoot, $BinaryCache)) {
+    foreach ($dir in @($WorkRoot, $VcpkgRoot)) {
         if ($existing -notcontains $dir) { Add-MpPreference -ExclusionPath $dir; Add-Change "Defender exclusion $dir" }
         else { Write-Ok "Defender excludes $dir" }
     }
@@ -352,31 +348,17 @@ if (-not $NoIde) {
 }
 
 Write-Step "vcpkg at baseline $VcpkgBaseline"
-if (-not (Test-Path (Join-Path $VcpkgRoot '.git'))) {
-    Invoke-Native $gitExe @('clone', 'https://github.com/microsoft/vcpkg.git', $VcpkgRoot)
-    Add-Change "cloned vcpkg to $VcpkgRoot"
-}
-$head = (& $gitExe -C $VcpkgRoot rev-parse HEAD)
-if ($head -ne $VcpkgBaseline) {
-    $known = & $gitExe -C $VcpkgRoot rev-parse --verify --quiet "$VcpkgBaseline^{commit}"
-    if (-not $known) { Invoke-Native $gitExe @('-C', $VcpkgRoot, 'fetch', 'origin') }
-    Invoke-Native $gitExe @('-C', $VcpkgRoot, '-c', 'advice.detachedHead=false', 'checkout', '--detach', $VcpkgBaseline)
-    Add-Change "vcpkg checked out at $VcpkgBaseline"
-} else { Write-Ok "vcpkg at $head" }
-
-# bootstrap-vcpkg downloads the vcpkg tool version that the checkout pins.
-$toolStamp = Join-Path $VcpkgRoot '.bootstrapped-at'
-$vcpkgExe = Join-Path $VcpkgRoot 'vcpkg.exe'
-if (-not (Test-Path $vcpkgExe) -or -not (Test-Path $toolStamp) -or (Get-Content -Raw $toolStamp).Trim() -ne $VcpkgBaseline) {
-    Invoke-Native (Join-Path $VcpkgRoot 'bootstrap-vcpkg.bat') @('-disableMetrics')
-    Set-Content -Path $toolStamp -Value $VcpkgBaseline -Encoding Ascii
-    Add-Change 'bootstrapped vcpkg tool'
-} else { Write-Ok (& $vcpkgExe version | Select-Object -First 1) }
+# The same as setup.ps1 for builds from source: clone (into the folder that
+# already holds the binary cache), check out, download the pinned tool,
+# telemetry off.
+$vcpkgChanges = @(Update-VcpkgClone $VcpkgBaseline)
+foreach ($c in $vcpkgChanges) { Add-Change $c }
+if (-not $vcpkgChanges) { Write-Ok ((Invoke-Native (Join-Path $VcpkgRoot 'vcpkg.exe') @('version', '--disable-metrics')) | Select-Object -First 1) }
 
 Write-Step 'vcpkg environment'
 Set-MachineEnv 'VCPKG_ROOT' $VcpkgRoot
-Set-MachineEnv 'VCPKG_DEFAULT_BINARY_CACHE' $BinaryCache
-Set-MachineEnv 'VCPKG_BINARY_SOURCES' "clear;files,$BinaryCache,readwrite"
+Set-MachineEnv 'VCPKG_DEFAULT_BINARY_CACHE' $InkVcpkgBinaryCache
+Set-MachineEnv 'VCPKG_BINARY_SOURCES' "clear;files,$InkVcpkgBinaryCache,readwrite"
 Set-MachineEnv 'VCPKG_DISABLE_METRICS' '1'
 # Build with the pinned Build Tools even when a newer Visual Studio is installed.
 Set-MachineEnv 'VCPKG_VISUAL_STUDIO_PATH' (Get-VcpkgVisualStudioPath $buildToolsPath)

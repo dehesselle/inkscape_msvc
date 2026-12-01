@@ -11,6 +11,9 @@
       "description": "Inkscape with MSVC; dependencies from vcpkg (@DEPENDENCIES@).",
       "binaryDir": "${sourceDir}/build/${presetName}",
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+      "environment": {
+@ENVIRONMENT@
+      },
       "cacheVariables": {
         "CMAKE_TOOLCHAIN_FILE": "@TOOLCHAIN_FILE@",
         "VCPKG_MANIFEST_MODE": "@MANIFEST_MODE@",

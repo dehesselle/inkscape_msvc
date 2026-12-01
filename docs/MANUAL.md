@@ -45,22 +45,26 @@ It took 2.5 minutes on a fresh machine (8 cores). Then open `inkscape\` in Visua
 | `inkscape\` in this clone | the Inkscape checkout with the MSVC patches; later its build trees | 2 GB; 5.5 GB per build tree |
 | `C:\ink-vcpkg\buildtrees` | the dependencies' sources, at the paths their debug information records (see [Debugging into the dependencies](#debugging-into-the-dependencies)) | 420 MB |
 
-That is all: no administrator rights, environment variables, `PATH`, registry or installed software, and building with the devlibs writes nowhere else either (their `vcpkg.exe`, which runs at every link, has its telemetry switched off). Inkscape itself, when you run it, keeps its preferences in `%APPDATA%\inkscape` and a font cache in `%LOCALAPPDATA%\fontconfig`, as any Inkscape does. To remove everything, delete this clone and `C:\ink-vcpkg`. A build from source adds `vcpkg_installed\` in this clone (2.5 GB), vcpkg's downloads and build files in `C:\ink-vcpkg`, and vcpkg's binary cache in `%LOCALAPPDATA%\vcpkg\archives` (0.7 GB).
+That is all: no administrator rights, environment variables, `PATH`, registry or installed software, and building with the devlibs writes nowhere else either (their `vcpkg.exe`, which runs at every link, has its telemetry switched off). Inkscape itself, when you run it, keeps its preferences in `%APPDATA%\inkscape` and a font cache in `%LOCALAPPDATA%\fontconfig`, as any Inkscape does. To remove everything, delete this clone and `C:\ink-vcpkg`.
+
+A build from source adds `vcpkg_installed\` in this clone (2.5 GB), and in `C:\ink-vcpkg` the vcpkg clone (0.15 GB), its downloads (2.1 GB) and its binary cache `archives\` (0.7 GB). Your own vcpkg settings stay as they are: the build ignores `VCPKG_BINARY_SOURCES` and `VCPKG_DEFAULT_BINARY_CACHE` (packages built with this repository's triplet can't hit in another cache, and a team feed you can write to would get them), and vcpkg's telemetry is off. A `VCPKG_DOWNLOADS` of yours is used, since vcpkg checks every download by its hash.
 
 ### Prerequisites
 
 Setup checks them all; `.\setup.cmd -Check` only checks.
 
 - Windows x64 whose own `tar` reads 7z and xz archives: Windows 11 or Windows Server 2025.
-- [Git](https://git-scm.com/download/win) and [Python 3](https://www.python.org/downloads/windows/) on `PATH`. Inkscape's build runs Python scripts.
+- [Git](https://git-scm.com/download/win) on `PATH`.
 - Visual Studio 2022 or 2026 (Community is enough) with the MSVC x64 build tools, the C++ CMake tools and a Windows SDK: the workload *Desktop development with C++*, or [.vsconfig](../.vsconfig) imported in the Visual Studio Installer (*More > Import configuration*). For an installation that lacks a component, setup prints the installer command that adds it.
 - About 12 GB of disk for the devlibs, the checkout and one build tree.
+- [Python 3](https://www.python.org/downloads/windows/) only for dependencies without the `python` feature (every release has it): Inkscape's build runs Python scripts, with the dependencies' Python when they have one.
 
 A build from source also needs:
 
-- A vcpkg clone in `C:\ink-vcpkg`, exactly there, at the baseline of [vcpkg-configuration.json](../vcpkg-configuration.json). Setup prints the commands that make it. The dependencies' debug information names their sources below that folder, and every port refuses to build anywhere else ([DESIGN.md](DESIGN.md), principle 13); vcpkg's own scripts are part of every package's ABI, so a clone at another commit builds packages that differ from the tested ones.
 - The *Debugging Tools for Windows* from the [Windows SDK installer](https://learn.microsoft.com/windows/apps/windows-sdk/downloads) (select only them): after each package, the build lists the source files of its PDBs with their `srctool.exe`.
 - For the `spelling` feature, the Visual Studio component *C++ Clang Compiler for Windows*: libspelling only compiles with GCC or Clang, so its port builds with clang-cl.
+
+Setup makes the vcpkg clone itself: it clones vcpkg into `C:\ink-vcpkg` (also when the folder already holds the dependencies' sources), or moves an existing clone there to the baseline of [vcpkg-configuration.json](../vcpkg-configuration.json), and downloads the vcpkg tool that the baseline pins. The folder can't be another: the dependencies' debug information names their sources below it, and every port refuses to build anywhere else ([DESIGN.md](DESIGN.md), principle 13). vcpkg's own scripts are part of every package's ABI, so a clone at another commit would build packages that differ from the tested ones.
 
 Microsoft Defender scans every file the compiler writes. Excluding this clone from real-time scanning (or putting it on a Dev Drive) makes builds noticeably faster; setup reminds you when real-time scanning is on.
 
@@ -73,7 +77,7 @@ Microsoft Defender scans every file the compiler writes. Excluding this clone fr
 | `-Latest` | the newest devlibs release |
 | `-Version 2026.11.29` | that devlibs release, also one older than the five setup lists |
 | `-Devlibs <file, https URL or folder>` | a devlibs archive from elsewhere, such as one you exported yourself |
-| `-FromSource` | build the dependencies from source |
+| `-FromSource` | build the dependencies from source, with vcpkg in `C:\ink-vcpkg` |
 | `-Features pdf,nls` | only these optional features (below); `core`: none |
 | `-InkscapeDir <folder>` | the Inkscape checkout somewhere else than `inkscape\` in this clone |
 
@@ -90,7 +94,7 @@ Inkscape's optional features are vcpkg manifest features of this repository ([vc
 | `spelling` | Spell checking with the Windows spell checker (libspelling, enchant) | `WITH_LIBSPELLING` |
 | `pixbuf-loaders` | Import of WebP, HEIF, AVIF and JPEG XL images; color fonts with SVG glyphs | none (gdk-pixbuf loaders) |
 | `nls` | The translated user interface | `WITH_NLS` |
-| `python` | Python extensions: Python 3.14 from python.org with the packages of the bundled extensions, and PyGObject for extensions with a GTK dialog | none (Python in `bin\`) |
+| `python` | Python extensions: Python 3.14 from python.org with the packages of the bundled extensions, and PyGObject for extensions with a GTK dialog; it also runs the build's own Python scripts | none (Python in `bin\`) |
 
 With devlibs you get the features they were built with (`devlibs.json` lists them; the releases have every feature). From source, setup selects every feature; `-Features pdf,nls` selects some, `-Features core` none. Setup remembers the selection for its next run. The presets' description in Visual Studio names the selected features.
 

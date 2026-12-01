@@ -85,7 +85,7 @@ jobs:
         if: steps.devlibs-cache.outputs.cache-hit != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: C:\vcpkg-cache
+          path: C:\ink-vcpkg\archives
           key: vcpkg-bin-${{ steps.inputs.outputs.hash }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             vcpkg-bin-${{ steps.inputs.outputs.hash }}-
@@ -94,7 +94,7 @@ jobs:
       - name: Binary cache contents
         if: steps.devlibs-cache.outputs.cache-hit != 'true'
         run: |
-          $zips = @(Get-ChildItem C:\vcpkg-cache -Recurse -Filter *.zip | ForEach-Object { $_.Name } | Sort-Object)
+          $zips = @(Get-ChildItem C:\ink-vcpkg\archives -Recurse -Filter *.zip | ForEach-Object { $_.Name } | Sort-Object)
           [IO.File]::WriteAllLines("$env:RUNNER_TEMP\bin-before.txt", [string[]]$zips)
           Write-Host "$($zips.Count) packages in the binary cache"
 
@@ -113,11 +113,11 @@ jobs:
               # Keep only the packages of this install (vcpkg_installed\vcpkg\status
               # has the ABI of each; the cache files are <ab>\<abi>.zip).
               $abis = @(Select-String -Path vcpkg_installed\vcpkg\status -Pattern '^Abi: (\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value })
-              Get-ChildItem C:\vcpkg-cache -Recurse -Filter *.zip | Where-Object { $abis -notcontains $_.BaseName } |
+              Get-ChildItem C:\ink-vcpkg\archives -Recurse -Filter *.zip | Where-Object { $abis -notcontains $_.BaseName } |
                   ForEach-Object { Write-Host "pruning $($_.Name)"; Remove-Item $_.FullName }
           }
           $before = @(Get-Content "$env:RUNNER_TEMP\bin-before.txt" | Where-Object { $_ })
-          $after = @(Get-ChildItem C:\vcpkg-cache -Recurse -Filter *.zip | ForEach-Object { $_.Name } | Sort-Object)
+          $after = @(Get-ChildItem C:\ink-vcpkg\archives -Recurse -Filter *.zip | ForEach-Object { $_.Name } | Sort-Object)
           $changed = ($before -join ',') -ne ($after -join ',')
           Write-Host "$($before.Count) packages before, $($after.Count) after; changed: $changed"
           Add-Content $env:GITHUB_OUTPUT "changed=$($changed.ToString().ToLower())"
@@ -126,7 +126,7 @@ jobs:
         if: always() && steps.bin-prune.outputs.changed == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: C:\vcpkg-cache
+          path: C:\ink-vcpkg\archives
           key: vcpkg-bin-${{ steps.inputs.outputs.hash }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Delete superseded binary caches
@@ -228,6 +228,13 @@ jobs:
           key: ccache-${{ matrix.preset }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ccache-${{ matrix.preset }}-
 
+      # What setup and the build may not change outside the clone,
+      # C:\ink-vcpkg and the folders of this job (docs/DESIGN.md).
+      - name: Footprint before setup
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests\check-footprint.ps1 -Save "$env:RUNNER_TEMP\footprint.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       # The developer's path: checks the prerequisites, checks and unpacks
       # the archive, prepares the Inkscape checkout and writes the presets,
       # which record the devlibs for the build step.
@@ -247,6 +254,11 @@ jobs:
           $code = $LASTEXITCODE
           & $env:CCACHE_EXE --show-stats
           exit $code
+
+      - name: Footprint check
+        run: |
+          & .\tests\check-footprint.ps1 -Compare "$env:RUNNER_TEMP\footprint.json" -Allow $env:INKSCAPE_DIR, $env:CCACHE_DIR
+          exit $LASTEXITCODE
 
       - name: Smoke test
         run: |

@@ -8,7 +8,7 @@ This repository holds the vcpkg manifest and overlay ports, the CMake presets, a
 
 ## Quick start
 
-With Visual Studio 2022 or 2026 (*Desktop development with C++*), Git and Python installed:
+With Visual Studio 2022 or 2026 (*Desktop development with C++*) and Git installed:
 
 ```powershell
 git clone https://github.com/dehesselle/inkscape_msvc.git
