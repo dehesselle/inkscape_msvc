@@ -87,8 +87,8 @@ scripts\build-inkscape.ps1 -InkscapeDir C:\work\inkscape -Preset msvc-relwithdeb
 
 To change a patch, edit the Inkscape checkout that setup makes, `inkscape\` in this clone (gitignored; on a machine without Visual Studio, `scripts\apply-patches.ps1` makes it alone), on branch `msvc` in the superproject and in each submodule you change:
 
-1. Commit changes in the superproject and in submodules separately. Never `git commit -a` in the superproject: it stages the changed submodule pointers. To change an existing patch, amend its commit (`git rebase -i`).
-2. Run `scripts\export-patches.ps1` (defaults to `inkscape\`). It rewrites `patches\inkscape` and refuses superproject commits that change submodule pointers.
+1. Commit changes in the superproject and in submodules separately. Never `git commit -a` in the superproject: it stages the changed submodule pointers. To change an existing patch, amend its commit (`git rebase -i`, with `fixup`). The superproject series has three blocks, in this order: portable source fixes (`Patch-Block: source`, files `0001-…`), MSVC support in CMake (`cmake`, `1001-…`), the vcpkg integration (`vcpkg`, `2001-…`) ([DESIGN.md](DESIGN.md)). Give a new superproject commit the trailer of its block as the last line of its message, e.g. `git commit --trailer "Patch-Block: cmake"`, and move it to the end of its block (`git rebase -i`). Submodule commits need none.
+2. Run `scripts\export-patches.ps1` (defaults to `inkscape\`). It rewrites `patches\inkscape` with unnumbered subjects, so a new patch only renames the files after it in its block. It refuses superproject commits without a block, out of block order, or that change submodule pointers. When a patch goes upstream, leave out its `Patch-Block:` line.
 3. Commit this repository, and run setup or `apply-patches.ps1` on the build machine.
 
 Running setup or `apply-patches.ps1` again in your own checkout applies the exported series: same tree, other commit ids (the series' fixed committer), so `msvc` moves to them without touching a file. Commits on `msvc` that aren't exported yet stop it instead; export them first, or move them to a branch of your own.

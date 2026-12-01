@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sun, 29 Nov 2026 18:20:26 +0100
+Subject: [PATCH] Undefine windows.h's IN and OUT after the poppler headers
+
+Poppler's goo/gfile.h includes windows.h, which defines IN and OUT as
+empty macros. cairomm headers that are read after it then fail to
+compile, because Cairo::Context::Operator and Cairo::Region::Overlap
+have values of these names. MinGW's headers leave the macros out with
+_NO_W32_PSEUDO_MODIFIERS, which Inkscape defines, but the Windows SDK
+defines them unconditionally, so the PDF import didn't build with MSVC.
+
+Undefine them where DOUBLE_CLICK from the same header is undefined
+already, as inkscape-main.cpp does after including windows.h.
+
+Patch-Block: source
+---
+ src/extension/internal/pdfinput/pdf-parser.h  | 2 ++
+ src/extension/internal/pdfinput/svg-builder.h | 2 ++
+ 2 files changed, 4 insertions(+)
+
+diff --git a/src/extension/internal/pdfinput/pdf-parser.h b/src/extension/internal/pdfinput/pdf-parser.h
+index 29dd259167950a450887e7b3f9dafcd3988bd4e0..96e0ad5bbdf279065f5db9a7f09e5eb7b5bff338 100644
+--- a/src/extension/internal/pdfinput/pdf-parser.h
++++ b/src/extension/internal/pdfinput/pdf-parser.h
+@@ -36,6 +36,8 @@
+ #include <Gfx.h>
+ #undef Operator
+ #undef DOUBLE_CLICK
++#undef IN  // Cairo::Region::Overlap::IN
++#undef OUT
+ 
+ namespace Inkscape::Extension::Internal {
+ class SvgBuilder;
+diff --git a/src/extension/internal/pdfinput/svg-builder.h b/src/extension/internal/pdfinput/svg-builder.h
+index 348f3a2ce3e5f0bb2b7c06ea0dfae90c5761c13f..578453c6fa3cfe269090f734661e9a9fba2a4444 100644
+--- a/src/extension/internal/pdfinput/svg-builder.h
++++ b/src/extension/internal/pdfinput/svg-builder.h
+@@ -39,6 +39,8 @@ class AnySpace;
+ #include <Gfx.h>
+ #undef Operator
+ #undef DOUBLE_CLICK
++#undef IN  // Cairo::Region::Overlap::IN
++#undef OUT
+ 
+ #include <2geom/affine.h>
+ #include <2geom/point.h>

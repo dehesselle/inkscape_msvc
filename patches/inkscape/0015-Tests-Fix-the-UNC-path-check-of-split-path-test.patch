@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sun, 29 Nov 2026 11:58:31 +0100
+Subject: [PATCH] Tests: Fix the UNC path check of split-path-test
+
+The Windows part of the test compared the path type with
+Inkscape::IO::UNC, which doesn't exist: PathType is a scoped enum, so
+the test didn't compile on Windows. Use PathType::UNC.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Patch-Block: source
+---
+ testfiles/src/split-path-test.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/testfiles/src/split-path-test.cpp b/testfiles/src/split-path-test.cpp
+index 9f05c9cae9668ec6045d9d6ae52b61c646a2ff5c..cc7046de436d82c99010fb6e1b6be5272cffa71b 100644
+--- a/testfiles/src/split-path-test.cpp
++++ b/testfiles/src/split-path-test.cpp
+@@ -61,7 +61,7 @@ TEST(SplitPathTest, SplitPath)
+     {
+         auto path = "\\\\192.168.0.100\\Files\\..\\hello.txt";
+         auto parts = Inkscape::IO::split_path(path);
+-        EXPECT_EQ(parts.type, Inkscape::IO::UNC);
++        EXPECT_EQ(parts.type, Inkscape::IO::PathType::UNC);
+         EXPECT_EQ(parts.data, (std::vector<std::string_view>{"192.168.0.100", "Files", "hello.txt"}));
+         EXPECT_EQ(parts.join(), "\\\\192.168.0.100\\Files\\hello.txt");
+     }

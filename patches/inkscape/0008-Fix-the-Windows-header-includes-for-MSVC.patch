@@ -1,0 +1,101 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sat, 28 Nov 2026 22:11:54 +0100
+Subject: [PATCH] Fix the Windows header includes for MSVC
+
+- libloaderapi.h needs the definitions of windows.h before it; with the
+  Windows SDK, winnt.h stops with "No Target Architecture" without
+  them. Include windows.h.
+- windows.h defines IN and OUT as empty macros, which break
+  Cairo::Region::Overlap::IN and OUT. Undefine them where IGNORE and
+  near are undefined already.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Patch-Block: source
+---
+ src/inkscape-main.cpp    | 2 ++
+ src/inkscape.cpp         | 2 ++
+ src/inkview-main.cpp     | 2 ++
+ src/io/resource.cpp      | 2 ++
+ src/path-prefix.cpp      | 2 +-
+ src/ui/widget/canvas.cpp | 2 ++
+ 6 files changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/src/inkscape-main.cpp b/src/inkscape-main.cpp
+index d267d00e8e40e73d59a65cb6ff479fb2c47e56aa..003f1c881841cf4b95184fb72bb24df337c7ee9e 100644
+--- a/src/inkscape-main.cpp
++++ b/src/inkscape-main.cpp
+@@ -17,6 +17,8 @@
+ #include <windows.h> // SetDllDirectoryW, SetConsoleOutputCP
+ #undef IGNORE
+ #undef near
++#undef IN  // Cairo::Region::Overlap::IN
++#undef OUT
+ #include <fcntl.h> // _O_BINARY
+ #include <io.h>    // _setmode
+ #include <boost/algorithm/string/join.hpp>
+diff --git a/src/inkscape.cpp b/src/inkscape.cpp
+index a67c53488aeb42635d8df1e54c1d681f23e9c96b..39e01cd65b37dbadcb68bc96abac315e92fcdfb6 100644
+--- a/src/inkscape.cpp
++++ b/src/inkscape.cpp
+@@ -26,6 +26,8 @@
+ #undef near
+ #undef IGNORE
+ #undef DOUBLE_CLICK
++#undef IN  // Cairo::Region::Overlap::IN
++#undef OUT
+ #endif
+ #include <glibmm/regex.h>
+ #include <glibmm/i18n.h>
+diff --git a/src/inkview-main.cpp b/src/inkview-main.cpp
+index 5a18afc0bea986ec40f5396fee2a3fac1d93de83..f2a3c521988d6c953da4dc6579a79b8edee86dcf 100644
+--- a/src/inkview-main.cpp
++++ b/src/inkview-main.cpp
+@@ -17,6 +17,8 @@
+ #include <windows.h> // SetConsoleOutputCP
+ #undef IGNORE
+ #undef near
++#undef IN  // Cairo::Region::Overlap::IN
++#undef OUT
+ #include <fcntl.h> // _O_BINARY
+ #include <io.h>    // _setmode
+ #endif
+diff --git a/src/io/resource.cpp b/src/io/resource.cpp
+index 60dbd395dc12bccd93967f69da344c648d9dfc2f..d310024101d558c3babebf1a2981199019c3f278 100644
+--- a/src/io/resource.cpp
++++ b/src/io/resource.cpp
+@@ -20,6 +20,8 @@
+ #include <shlobj.h> // for SHGetSpecialFolderLocation
+ #undef IGNORE
+ #undef near
++#undef IN  // Cairo::Region::Overlap::IN
++#undef OUT
+ #endif
+ 
+ #include <sys/stat.h>
+diff --git a/src/path-prefix.cpp b/src/path-prefix.cpp
+index 6715afd951691c2bc01b4e916887db3f2d3193f5..4313fd394c7eb070730e227d7c085b5606303a45 100644
+--- a/src/path-prefix.cpp
++++ b/src/path-prefix.cpp
+@@ -13,7 +13,7 @@
+ #endif
+ 
+ #ifdef _WIN32
+-#include <libloaderapi.h> // for GetModuleFileNameW
++#include <windows.h> // for GetModuleFileNameW
+ #endif
+ 
+ #ifdef __APPLE__
+diff --git a/src/ui/widget/canvas.cpp b/src/ui/widget/canvas.cpp
+index 899ced716e1689000512e26118df239cdeddd2e6..8905b559a115ff21d6756a7b60164c8a5d7db5a7 100644
+--- a/src/ui/widget/canvas.cpp
++++ b/src/ui/widget/canvas.cpp
+@@ -19,6 +19,8 @@
+ #include <boost/asio/post.hpp>
+ #ifdef _WIN32
+ #undef DOUBLE_CLICK
++#undef IN  // Cairo::Region::Overlap::IN
++#undef OUT
+ #endif
+ #include <gtkmm/eventcontrollerfocus.h>
+ #include <gtkmm/eventcontrollerkey.h>

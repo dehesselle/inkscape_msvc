@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sat, 28 Nov 2026 21:40:38 +0100
+Subject: [PATCH] CMake: Depend on install/strip only if it exists
+
+The Windows dist targets depend on install/strip, which CMake only
+creates when it finds a strip tool; MSVC has none, and configuring
+failed with "the dependency target install/strip does not exist".
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Patch-Block: cmake
+---
+ CMakeScripts/Dist.cmake | 16 ++++++++++++----
+ 1 file changed, 12 insertions(+), 4 deletions(-)
+
+diff --git a/CMakeScripts/Dist.cmake b/CMakeScripts/Dist.cmake
+index 0ee7721ae140e3fabde0a4549ad837ed4f282a5d..d65700555b7d06422465c50207c2016c0fc7f5a4 100644
+--- a/CMakeScripts/Dist.cmake
++++ b/CMakeScripts/Dist.cmake
+@@ -60,20 +60,28 @@ if(WIN32)
+                       "${CMAKE_BINARY_DIR}/${INKSCAPE_DIST_PREFIX}.7z"
+                       "${CMAKE_INSTALL_PREFIX}")
+ 
+-    add_dependencies(dist-win-7z install/strip)
+-    add_dependencies(dist-win-7z-fast install/strip)
++    if(CMAKE_STRIP) # install/strip only exists with a strip tool (not with MSVC)
++        add_dependencies(dist-win-7z install/strip)
++    endif()
++    if(CMAKE_STRIP) # install/strip only exists with a strip tool (not with MSVC)
++        add_dependencies(dist-win-7z-fast install/strip)
++    endif()
+ 
+     # -----------------------------------------------------------------------------
+     # 'dist-win-exe' - generate .exe installer (NSIS) for Windows
+     # -----------------------------------------------------------------------------
+     add_custom_target(dist-win-exe COMMAND ${CMAKE_CPACK_COMMAND} -G NSIS)
+-    add_dependencies(dist-win-exe install/strip) # TODO: we'd only need to depend on the "all" target
++    if(CMAKE_STRIP) # install/strip only exists with a strip tool (not with MSVC)
++        add_dependencies(dist-win-exe install/strip) # TODO: we'd only need to depend on the "all" target
++    endif()
+ 
+     # -----------------------------------------------------------------------------
+     # 'dist-win-msi' - generate .msi installer (WiX) for Windows
+     # -----------------------------------------------------------------------------
+     add_custom_target(dist-win-msi COMMAND ${CMAKE_CPACK_COMMAND} -G WIX)
+-    add_dependencies(dist-win-msi install/strip) # TODO: we'd only need to depend on the "all" target
++    if(CMAKE_STRIP) # install/strip only exists with a strip tool (not with MSVC)
++        add_dependencies(dist-win-msi install/strip) # TODO: we'd only need to depend on the "all" target
++    endif()
+ 
+     # -----------------------------------------------------------------------------
+     # 'dist-win-all' - generate all 'dist' targets for Windows

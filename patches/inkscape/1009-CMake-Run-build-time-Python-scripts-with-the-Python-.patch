@@ -1,0 +1,125 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sat, 28 Nov 2026 22:22:35 +0100
+Subject: [PATCH] CMake: Run build-time Python scripts with the Python CMake
+ finds
+
+The custom commands that generate the translatable strings and the
+default templates ran "python3". Python for Windows installs only
+python.exe (a "python3" on PATH there is the Microsoft Store stub).
+Find the interpreter with FindPython3 and use Python3_EXECUTABLE.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Patch-Block: cmake
+---
+ CMakeScripts/DefineDependsandFlags.cmake | 4 ++++
+ share/filters/CMakeLists.txt             | 2 +-
+ share/markers/CMakeLists.txt             | 2 +-
+ share/paint/CMakeLists.txt               | 2 +-
+ share/palettes/CMakeLists.txt            | 2 +-
+ share/symbols/CMakeLists.txt             | 2 +-
+ share/templates/CMakeLists.txt           | 4 ++--
+ 7 files changed, 11 insertions(+), 7 deletions(-)
+
+diff --git a/CMakeScripts/DefineDependsandFlags.cmake b/CMakeScripts/DefineDependsandFlags.cmake
+index c333012e35cb556aff4b72cdd92023463acfb41a..bd37cd3868b4ecd8c861042e640b13d5ac7d9048 100644
+--- a/CMakeScripts/DefineDependsandFlags.cmake
++++ b/CMakeScripts/DefineDependsandFlags.cmake
+@@ -538,6 +538,10 @@ if ("${CMAKE_GENERATOR}" MATCHES "Ninja" AND NOT MSVC)
+     add_compile_options (-fdiagnostics-color)
+ endif ()
+ 
++# The build runs Python scripts (share/*/i18n.py, create_default_templates.py).
++# Not "python3": Python on Windows only installs python.exe.
++find_package(Python3 REQUIRED COMPONENTS Interpreter)
++
+ list(REMOVE_DUPLICATES INKSCAPE_LIBS)
+ 
+ include(${CMAKE_CURRENT_LIST_DIR}/ConfigChecks.cmake) # TODO: Check if this needs to be "hidden" here
+diff --git a/share/filters/CMakeLists.txt b/share/filters/CMakeLists.txt
+index 78d6d13d5c07bc05a5322e4c0ae9545302ee75cc..f86bf51c474b6cad371ef9e7ab7e100217b834b0 100644
+--- a/share/filters/CMakeLists.txt
++++ b/share/filters/CMakeLists.txt
+@@ -1,7 +1,7 @@
+ # SPDX-License-Identifier: GPL-2.0-or-later
+ add_custom_command(
+     OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/filters.svg.h
+-    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/i18n.py ${CMAKE_CURRENT_SOURCE_DIR}/filters.svg > ${CMAKE_CURRENT_BINARY_DIR}/filters.svg.h
++    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/i18n.py ${CMAKE_CURRENT_SOURCE_DIR}/filters.svg > ${CMAKE_CURRENT_BINARY_DIR}/filters.svg.h
+   MAIN_DEPENDENCY ${CMAKE_CURRENT_SOURCE_DIR}/filters.svg
+   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/i18n.py
+ )
+diff --git a/share/markers/CMakeLists.txt b/share/markers/CMakeLists.txt
+index 5de2780bcf83ac51ed044f34079416c0b3d37f79..393fd4639f12e3ebc98f9ee849174d1bbb9bcc92 100644
+--- a/share/markers/CMakeLists.txt
++++ b/share/markers/CMakeLists.txt
+@@ -1,7 +1,7 @@
+ # SPDX-License-Identifier: GPL-2.0-or-later
+ add_custom_command(
+   OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/markers.svg.h
+-  COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/i18n.py ${CMAKE_CURRENT_SOURCE_DIR}/markers.svg > ${CMAKE_CURRENT_BINARY_DIR}/markers.svg.h
++  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/i18n.py ${CMAKE_CURRENT_SOURCE_DIR}/markers.svg > ${CMAKE_CURRENT_BINARY_DIR}/markers.svg.h
+   MAIN_DEPENDENCY ${CMAKE_CURRENT_SOURCE_DIR}/markers.svg
+   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/i18n.py
+ )
+diff --git a/share/paint/CMakeLists.txt b/share/paint/CMakeLists.txt
+index 5e5afa10beedc14fc2d7a317f7a8a62198be8807..81a69cdfe7200c8b7c1fd4d252c2b8d3896d5934 100644
+--- a/share/paint/CMakeLists.txt
++++ b/share/paint/CMakeLists.txt
+@@ -5,7 +5,7 @@ file(GLOB _FILES "*.svg")
+ 
+ add_custom_command(
+   OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/patterns.svg.h
+-  COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/i18n.py ${_FILES} > ${CMAKE_CURRENT_BINARY_DIR}/patterns.svg.h
++  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/i18n.py ${_FILES} > ${CMAKE_CURRENT_BINARY_DIR}/patterns.svg.h
+   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/i18n.py ${_FILES}
+ )
+diff --git a/share/palettes/CMakeLists.txt b/share/palettes/CMakeLists.txt
+index 655cb141469203c1847da03653963558ded4e292..5a639f0a924c8c828542965ac1a7799162c2d273 100644
+--- a/share/palettes/CMakeLists.txt
++++ b/share/palettes/CMakeLists.txt
+@@ -3,7 +3,7 @@ set(I18N_FILES "inkscape.gpl" "svg.gpl" "Tango-Palette.gpl")
+ 
+ add_custom_command(
+   OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/palettes.h
+-  COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/i18n.py ${I18N_FILES} > ${CMAKE_CURRENT_BINARY_DIR}/palettes.h
++  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/i18n.py ${I18N_FILES} > ${CMAKE_CURRENT_BINARY_DIR}/palettes.h
+   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/i18n.py ${I18N_FILES}
+ )  
+diff --git a/share/symbols/CMakeLists.txt b/share/symbols/CMakeLists.txt
+index f2b30f14a3a047d3abdaaa0b4c9cc6f987ae39fd..84a52b45f882155cce5f86c474773b1c0316078b 100644
+--- a/share/symbols/CMakeLists.txt
++++ b/share/symbols/CMakeLists.txt
+@@ -3,7 +3,7 @@ file(GLOB _FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} "*.svg" "sjjb/*.svg")
+ 
+ add_custom_command(
+   OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/symbols.h
+-  COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/i18n.py ${_FILES} > ${CMAKE_CURRENT_BINARY_DIR}/symbols.h
++  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/i18n.py ${_FILES} > ${CMAKE_CURRENT_BINARY_DIR}/symbols.h
+   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/i18n.py ${_FILES}
+ )
+diff --git a/share/templates/CMakeLists.txt b/share/templates/CMakeLists.txt
+index 1779ac239bf1b6b2732fd5efa99bffaf5ef3b6fd..b6552d6b711f2e2fd87dde4145eea08fd742b010 100644
+--- a/share/templates/CMakeLists.txt
++++ b/share/templates/CMakeLists.txt
+@@ -7,7 +7,7 @@ file(GLOB _FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} "*.svg")
+ 
+ add_custom_command(
+   OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/templates.h
+-  COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/i18n.py ${_FILES} > ${CMAKE_CURRENT_BINARY_DIR}/templates.h
++  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/i18n.py ${_FILES} > ${CMAKE_CURRENT_BINARY_DIR}/templates.h
+   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/i18n.py ${_FILES}
+ )
+@@ -28,7 +28,7 @@ if(ENABLE_NLS)
+ 
+   add_custom_command(
+     OUTPUT default_templates.timestamp
+-    COMMAND python3 ./create_default_templates.py ${CMAKE_SOURCE_DIR} ${CMAKE_BINARY_DIR}
++    COMMAND ${Python3_EXECUTABLE} ./create_default_templates.py ${CMAKE_SOURCE_DIR} ${CMAKE_BINARY_DIR}
+     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/default.svg ${CMAKE_CURRENT_SOURCE_DIR}/create_default_templates.py ${GMOFILES}
+     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+     COMMENT "Generating localized default templates"

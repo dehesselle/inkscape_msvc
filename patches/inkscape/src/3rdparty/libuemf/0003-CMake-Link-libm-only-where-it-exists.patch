@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sat, 28 Nov 2026 22:24:37 +0100
-Subject: [PATCH 3/3] CMake: Link libm only where it exists
+Subject: [PATCH] CMake: Link libm only where it exists
 
 MSVC has the math functions in its C runtime and no libm.
 

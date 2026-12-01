@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sat, 28 Nov 2026 22:24:37 +0100
-Subject: [PATCH 1/2] CMake: Link full library paths, and libm only where it
- exists
+Subject: [PATCH] CMake: Link full library paths, and libm only where it exists
 
 GLIB_LDFLAGS and LIBXML_LDFLAGS are -L and -l options, which only
 GCC-style linkers understand; MSVC's link.exe ignores them. Link the

@@ -11,9 +11,15 @@
     - <base>..HEAD of the superproject to patches\inkscape\*.patch
     - <recorded commit>..HEAD of each submodule, nested ones included, to
       patches\inkscape\<submodule path>\*.patch
-    replacing the previous series. Commits must not change submodule
-    pointers, in the superproject or in a submodule; submodule changes belong
-    in the submodule's series.
+    replacing the previous series. The superproject series has three blocks,
+    in this order: portable source fixes, MSVC support in CMake, the vcpkg
+    integration. Each commit names its block in a trailer of its message
+    ("Patch-Block: source", "cmake" or "vcpkg"), and the file numbers of a
+    block start at 0001, 1001 and 2001. The subjects are unnumbered
+    ([PATCH]), so adding or removing a patch changes only the file names of
+    the patches after it in its block, not their content. Commits must not
+    change submodule pointers, in the superproject or in a submodule;
+    submodule changes belong in the submodule's series.
 
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\export-patches.ps1
@@ -30,7 +36,39 @@ if (-not $InkscapeDir) { $InkscapeDir = Join-Path $repo 'inkscape' }
 if (-not $Commit) { $Commit = (Get-Content -Raw (Join-Path $repo 'inkscape.commit')).Trim() }
 $patchRoot = Join-Path $repo 'patches\inkscape'
 
-function Export-Series([string]$Dir, [string]$Base, [string]$OutDir) {
+# The blocks of the superproject series in their order, with the number of
+# the first patch file of each.
+$SeriesBlocks = [ordered]@{ source = 1; cmake = 1001; vcpkg = 2001 }
+
+# The commits of each block as ranges (block, first file number, first and
+# last commit). Every commit must name a block in its "Patch-Block:" trailer,
+# and the blocks must follow each other in their order.
+function Get-BlockRanges([string]$Dir, [string]$Base) {
+    $names = @($SeriesBlocks.Keys)
+    $ranges = @()
+    $current = -1
+    $lines = @(& git -C $Dir log --reverse '--format=%H %(trailers:key=Patch-Block,valueonly,separator=%x2C)' "$Base..HEAD")
+    if ($LASTEXITCODE -ne 0) { throw "git log failed in $Dir" }
+    foreach ($line in $lines) {
+        $hash, $block = $line -split ' ', 2
+        $block = "$block".Trim()
+        $label = "$($hash.Substring(0, 10)) ($(& git -C $Dir log -1 --format=%s $hash))"
+        $index = [array]::IndexOf($names, $block)
+        if ($index -lt 0) { throw "Commit $label has no valid Patch-Block trailer ('$block'); add one of: $($names -join ', ')." }
+        if ($index -lt $current) { throw "Commit $label of block $block comes after block $($names[$current]); move it to the end of its block." }
+        if ($index -gt $current) {
+            $ranges += [pscustomobject]@{ Block = $block; Start = $SeriesBlocks[$block]; First = $hash; Last = $hash }
+            $current = $index
+        } else {
+            $ranges[-1].Last = $hash
+        }
+    }
+    return $ranges
+}
+
+# Writes the series <Base>..HEAD of $Dir to $OutDir, numbered from 0001, or
+# per block when $Ranges (Get-BlockRanges) are given.
+function Export-Series([string]$Dir, [string]$Base, [string]$OutDir, [object[]]$Ranges) {
     if (Test-Path $OutDir) { Get-ChildItem $OutDir -Filter '*.patch' -File | Remove-Item }
     $count = [int](& git -C $Dir rev-list --count "$Base..HEAD")
     if ($count -eq 0) {
@@ -38,8 +76,16 @@ function Export-Series([string]$Dir, [string]$Base, [string]$OutDir) {
         return 0
     }
     New-Item -ItemType Directory -Force $OutDir | Out-Null
-    & git -C $Dir format-patch --quiet --no-signature --zero-commit --full-index -o $OutDir "$Base..HEAD"
-    if ($LASTEXITCODE -ne 0) { throw "git format-patch failed in $Dir" }
+    $format = @('format-patch', '--quiet', '--no-numbered', '--no-signature', '--zero-commit', '--full-index', '-o', $OutDir)
+    if ($Ranges) {
+        foreach ($range in $Ranges) {
+            & git -C $Dir @format --start-number $range.Start "$($range.First)~1..$($range.Last)"
+            if ($LASTEXITCODE -ne 0) { throw "git format-patch failed in $Dir (block $($range.Block))" }
+        }
+    } else {
+        & git -C $Dir @format "$Base..HEAD"
+        if ($LASTEXITCODE -ne 0) { throw "git format-patch failed in $Dir" }
+    }
     return $count
 }
 
@@ -70,6 +116,7 @@ function Export-Submodules([string]$Dir, [string]$Prefix, [string]$DirBase) {
 }
 
 Assert-NoGitlinkChanges $InkscapeDir $Commit 'the superproject'
-$n = Export-Series $InkscapeDir $Commit $patchRoot
+$ranges = @(Get-BlockRanges $InkscapeDir $Commit)
+$n = Export-Series $InkscapeDir $Commit $patchRoot $ranges
 Write-Host "superproject: $n patch(es)"
 Export-Submodules $InkscapeDir '' $Commit

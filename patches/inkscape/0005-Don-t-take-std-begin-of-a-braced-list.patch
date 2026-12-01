@@ -1,0 +1,142 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sun, 29 Nov 2026 17:11:25 +0100
+Subject: [PATCH] Don't take std::begin of a braced list
+
+Some calls passed std::begin({ a, b, ... }) as a pointer to an array:
+the Path *const * of Shape::ConvertToForme() in path-boolop.cpp, the
+Bezier points of Geom::bernstein_value_at() in ui/util.cpp, and the
+GLfloat vectors of glUniform*fv() in glgraphics.cpp. That needs the
+std::begin overload for std::initializer_list, and the standard
+library of Visual Studio 2026 rejects the calls (C2664: cannot
+convert from 'initializer list' to an array reference). A named
+array, or the data() of a temporary std::array, does the same in
+every standard library.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Patch-Block: source
+---
+ src/path/path-boolop.cpp            | 12 ++++++++----
+ src/ui/util.cpp                     |  3 ++-
+ src/ui/widget/canvas/glgraphics.cpp | 12 ++++++------
+ 3 files changed, 16 insertions(+), 11 deletions(-)
+
+diff --git a/src/path/path-boolop.cpp b/src/path/path-boolop.cpp
+index 54d45671f8da3768777a74624fdbceaee3de56cd..f88bdce1c379c7aa7b225a24f347d5e7e4d00027 100644
+--- a/src/path/path-boolop.cpp
++++ b/src/path/path-boolop.cpp
+@@ -114,7 +114,8 @@ Geom::PathVector flattened(Geom::PathVector const &pathv, FillRule fill_rule)
+     auto shape = make_shape(path, 0, fill_rule);
+ 
+     Path res;
+-    shape.ConvertToForme(&res, 1, std::begin({ &path }));
++    Path *const orig[] = { &path };
++    shape.ConvertToForme(&res, 1, orig);
+ 
+     return res.MakePathVector();
+ }
+@@ -149,7 +150,8 @@ std::vector<Geom::PathVector> pathvector_cut(Geom::PathVector const &pathv, Geom
+     int num_nesting = 0;
+     int *nesting = nullptr;
+     int *conts = nullptr;
+-    shape.ConvertToFormeNested(&path, 2, std::begin({ &patha, &pathb }), num_nesting, nesting, conts, true);
++    Path *const orig[] = { &patha, &pathb };
++    shape.ConvertToFormeNested(&path, 2, orig, num_nesting, nesting, conts, true);
+ 
+     int num_paths;
+     auto paths = path.SubPathsWithNesting(num_paths, false, num_nesting, nesting, conts);
+@@ -192,7 +194,8 @@ Geom::PathVector sp_pathvector_boolop(Geom::PathVector const &pathva, Geom::Path
+         Shape shape;
+         shape.Booleen(&shapeb, &shapea, bop);
+ 
+-        shape.ConvertToForme(&result, 2, std::begin({ &patha, &pathb }));
++        Path *const orig[] = { &patha, &pathb };
++        shape.ConvertToForme(&result, 2, orig);
+ 
+     } else if (bop == bool_op_cut) {
+         // cuts= sort of a bastard boolean operation, thus not the axact same modus operandi
+@@ -214,7 +217,8 @@ Geom::PathVector sp_pathvector_boolop(Geom::PathVector const &pathva, Geom::Path
+         Shape shape;
+         shape.Booleen(&shapea, &shapeb, bool_op_cut, 1);
+ 
+-        shape.ConvertToForme(&result, 2, std::begin({ &pathb, &patha }), true);
++        Path *const orig[] = { &pathb, &patha };
++        shape.ConvertToForme(&result, 2, orig, true);
+ 
+     } else if (bop == bool_op_slice) {
+         // slice is not really a boolean operation
+diff --git a/src/ui/util.cpp b/src/ui/util.cpp
+index 3709629be32b6bff12c546846ee17a88e1f7fcfb..dc251fed6841ceec163082b7252161491cfadfc1 100644
+--- a/src/ui/util.cpp
++++ b/src/ui/util.cpp
+@@ -12,6 +12,7 @@
+ 
+ #include "util.h"
+ 
++#include <array>
+ #include <cstdint>
+ #include <stdexcept>
+ #include <glibmm/i18n.h>
+@@ -421,7 +422,7 @@ std::vector<GskColorStop> create_cubic_gradient(
+     --steps;
+     for (int step = 0; step <= steps; ++step) {
+         auto t = static_cast<double>(step) / steps;
+-        auto p = Geom::bernstein_value_at(t, std::begin({p0, ctrl1, ctrl2, p1}), 3);
++        auto p = Geom::bernstein_value_at(t, std::array{p0, ctrl1, ctrl2, p1}.data(), 3);
+ 
+         float offset = p.x();
+         float ratio = p.y();
+diff --git a/src/ui/widget/canvas/glgraphics.cpp b/src/ui/widget/canvas/glgraphics.cpp
+index 594454117a64e046346ce5df6a4439217b3f539f..e8489c80bcd190b82c4f0b1374083435671159cb 100644
+--- a/src/ui/widget/canvas/glgraphics.cpp
++++ b/src/ui/widget/canvas/glgraphics.cpp
+@@ -18,12 +18,12 @@ namespace {
+ 
+ void geom_to_uniform_mat(Geom::Affine const &affine, GLuint location)
+ {
+-    glUniformMatrix2fv(location, 1, GL_FALSE, std::begin({(GLfloat)affine[0], (GLfloat)affine[1], (GLfloat)affine[2], (GLfloat)affine[3]}));
++    glUniformMatrix2fv(location, 1, GL_FALSE, std::array{(GLfloat)affine[0], (GLfloat)affine[1], (GLfloat)affine[2], (GLfloat)affine[3]}.data());
+ }
+ 
+ void geom_to_uniform_trans(Geom::Affine const &affine, GLuint location)
+ {
+-    glUniform2fv(location, 1, std::begin({(GLfloat)affine[4], (GLfloat)affine[5]}));
++    glUniform2fv(location, 1, std::array{(GLfloat)affine[4], (GLfloat)affine[5]}.data());
+ }
+ 
+ void geom_to_uniform(Geom::Affine const &affine, GLuint mat_location, GLuint trans_location)
+@@ -34,7 +34,7 @@ void geom_to_uniform(Geom::Affine const &affine, GLuint mat_location, GLuint tra
+ 
+ void geom_to_uniform(Geom::Point const &vec, GLuint location)
+ {
+-    glUniform2fv(location, 1, std::begin({(GLfloat)vec.x(), (GLfloat)vec.y()}));
++    glUniform2fv(location, 1, std::array{(GLfloat)vec.x(), (GLfloat)vec.y()}.data());
+ }
+ 
+ // Get the affine transformation required to paste fragment A onto fragment B, assuming
+@@ -732,14 +732,14 @@ void GLGraphics::paint_widget(Fragment const &view, PaintArgs const &a, Cairo::R
+             auto dir = (Geom::Point(1.0, a.yaxisdir) * view.affine * Geom::Scale(1.0, -1.0)).normalized(); // Shadow direction rotates with view.
+             glUseProgram(shadow.id);
+             geom_to_uniform({1.0, 1.0}, shadow.loc("subrect"));
+-            glUniform2fv(shadow.loc("wh"), 1, std::begin({(GLfloat)view.rect.width(), (GLfloat)view.rect.height()}));
++            glUniform2fv(shadow.loc("wh"), 1, std::array{(GLfloat)view.rect.width(), (GLfloat)view.rect.height()}.data());
+ 
+             float const shadow_scale = 6; // see CanvasItemRect::get_shadow_size
+             float zoom = std::pow(std::abs(view.affine.det()), 0.25);
+             float shadow_size = this->shadow_size * shadow_scale * zoom;
+ 
+             glUniform1f(shadow.loc("size"), shadow_size);
+-            glUniform2fv(shadow.loc("dir"), 1, std::begin({(GLfloat)dir.x(), (GLfloat)dir.y()}));
++            glUniform2fv(shadow.loc("dir"), 1, std::array{(GLfloat)dir.x(), (GLfloat)dir.y()}.data());
+             glUniform4fv(shadow.loc("shadow_col"), 1, premultiplied(rgba_to_array(shadow_color)).data());
+             for (auto &rect : pi.pages) {
+                 set_page_transform(rect, shadow);
+@@ -851,7 +851,7 @@ void GLGraphics::paint_widget(Fragment const &view, PaintArgs const &a, Cairo::R
+         auto const &shader = a.render_mode == Inkscape::RenderMode::OUTLINE_OVERLAY ? outlineoverlayxray : xray;
+         glUseProgram(shader.id);
+         glUniform1f(shader.loc("radius"), prefs.xray_radius * scale_factor);
+-        glUniform2fv(shader.loc("pos"), 1, std::begin({(GLfloat)(a.mouse->x() * scale_factor), (GLfloat)((view.rect.height() - a.mouse->y()) * scale_factor)}));
++        glUniform2fv(shader.loc("pos"), 1, std::array{(GLfloat)(a.mouse->x() * scale_factor), (GLfloat)((view.rect.height() - a.mouse->y()) * scale_factor)}.data());
+         draw_store(shader, DrawMode::Combine);
+     }
+ }

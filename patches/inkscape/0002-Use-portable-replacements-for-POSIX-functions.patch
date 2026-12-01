@@ -1,0 +1,325 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sat, 28 Nov 2026 22:06:47 +0100
+Subject: [PATCH] Use portable replacements for POSIX functions
+
+strcasecmp, mkdir with a mode, S_IRWXU, ssize_t and <unistd.h> come
+with POSIX and MinGW, but not with MSVC. Use g_ascii_strcasecmp and
+g_mkdir from GLib (g_mkdir also takes UTF-8 paths on Windows, unlike
+mkdir), numeric modes, and with MSVC the CRT headers <io.h> and
+<process.h> for close, read, unlink, isatty, _setmode and getpid.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Patch-Block: source
+---
+ src/colors/cms/profile.cpp              | 8 ++++++--
+ src/colors/manager.cpp                  | 5 +++++
+ src/colors/manager.h                    | 4 +---
+ src/conditions.cpp                      | 4 ++--
+ src/extension/implementation/script.cpp | 3 +++
+ src/extension/implementation/xslt.cpp   | 4 ++++
+ src/inkscape-application.cpp            | 5 +++++
+ src/inkscape-main.cpp                   | 1 +
+ src/inkscape.cpp                        | 4 ++++
+ src/inkview-main.cpp                    | 1 +
+ src/io/file.cpp                         | 4 ++++
+ src/io/resource.cpp                     | 2 +-
+ src/ui/dialog/export.cpp                | 7 ++++++-
+ src/ui/dialog/print.cpp                 | 5 +++++
+ src/util/font-collections.cpp           | 7 ++-----
+ src/xml/repr-io.cpp                     | 2 +-
+ 16 files changed, 51 insertions(+), 15 deletions(-)
+
+diff --git a/src/colors/cms/profile.cpp b/src/colors/cms/profile.cpp
+index 6f408e8a2285f50e9743f2991c7bf54ddc548fc5..2bb87a5e7d27a5e601a97ee8c951bf667bb33559 100644
+--- a/src/colors/cms/profile.cpp
++++ b/src/colors/cms/profile.cpp
+@@ -18,7 +18,11 @@
+ #include <iomanip>
+ #include <map>
+ #include <sstream>
++#ifdef _MSC_VER
++#include <io.h> // read, close
++#else
+ #include <unistd.h>
++#endif
+ 
+ #include "util-string/string-convert.h"
+ 
+@@ -271,12 +275,12 @@ bool Profile::isIccFile(std::string const &filepath)
+     if (g_stat(filepath.c_str(), &st) == 0 && st.st_size > 128) {
+         // 0-3 == size
+         // 36-39 == 'acsp' 0x61637370
+-        int fd = g_open(filepath.c_str(), O_RDONLY, S_IRWXU);
++        int fd = g_open(filepath.c_str(), O_RDONLY, 0);
+         if (fd != -1) {
+             guchar scratch[40] = {0};
+             size_t len = sizeof(scratch);
+ 
+-            ssize_t got = read(fd, scratch, len);
++            auto const got = read(fd, scratch, len); // ssize_t, or int with MSVC
+             if (got != -1) {
+                 size_t calcSize = (scratch[0] << 24) | (scratch[1] << 16) | (scratch[2] << 8) | (scratch[3]);
+                 if (calcSize > 128 && calcSize <= static_cast<size_t>(st.st_size)) {
+diff --git a/src/colors/manager.cpp b/src/colors/manager.cpp
+index 99c301b06e72089dc861dc6e54edb35b7fb45660..169b39ae1fd58024efd4cc34695a9d38f5476114 100644
+--- a/src/colors/manager.cpp
++++ b/src/colors/manager.cpp
+@@ -37,6 +37,11 @@
+ 
+ namespace Inkscape::Colors {
+ 
++bool Manager::cmpCaseInsensitive::operator()(const std::string& a, const std::string& b) const
++{
++    return g_ascii_strcasecmp(a.c_str(), b.c_str()) < 0;
++}
++
+ Manager::Manager()
+ {
+     // Regular SVG 1.1 Colors
+diff --git a/src/colors/manager.h b/src/colors/manager.h
+index 1d4fd8b87f3c7258f02054eb3c3701719f7d88ae..14246d413361d74adf2b067b07b65afc5d887cfe 100644
+--- a/src/colors/manager.h
++++ b/src/colors/manager.h
+@@ -58,9 +58,7 @@ private:
+     std::vector<std::shared_ptr<Space::AnySpace>> _spaces;
+ 
+     struct cmpCaseInsensitive {
+-        bool operator()(const std::string& a, const std::string& b) const {
+-            return strcasecmp(a.c_str(), b.c_str()) < 0;
+-        }
++        bool operator()(const std::string& a, const std::string& b) const;
+     };
+     std::map<std::string, std::shared_ptr<Space::AnySpace>, cmpCaseInsensitive> _svg_names_lookup;
+ };
+diff --git a/src/conditions.cpp b/src/conditions.cpp
+index c492d7ad2d20578e59b82fa324e472bd5901033b..39ea55943eeb60d5a728740aed3f29ddef3eb7f2 100644
+--- a/src/conditions.cpp
++++ b/src/conditions.cpp
+@@ -213,7 +213,7 @@ static bool evaluateSVG11Feature(gchar const *feature) {
+     };
+     
+     for (auto & _supported_feature : _supported_features) {
+-        if ( 0 == strcasecmp(feature, _supported_feature) )
++        if ( 0 == g_ascii_strcasecmp(feature, _supported_feature) )
+             return true;
+     }
+     return false;
+@@ -231,7 +231,7 @@ static bool evaluateSVG10Feature(gchar const *feature) {
+         // "dom.svg.all"
+     };
+     for (auto & _supported_feature : _supported_features) {
+-        if ( 0 == strcasecmp(feature, _supported_feature) )
++        if ( 0 == g_ascii_strcasecmp(feature, _supported_feature) )
+             return true;
+     }
+     return false;
+diff --git a/src/extension/implementation/script.cpp b/src/extension/implementation/script.cpp
+index b90b28d03c7796bcc155acd18aa4dbc0fb981f7c..a05fcb30df41230968144a9306f7de9a8ae37454 100644
+--- a/src/extension/implementation/script.cpp
++++ b/src/extension/implementation/script.cpp
+@@ -66,6 +66,7 @@
+ // avoid the need to use these platform-specific defines to manipulate the subprocess.
+ // That might not have been an option when this was written
+ #ifdef _WIN32
++#include <io.h> // close, unlink
+ #include <windows.h>
+ #define KILL_PROCESS(pid) TerminateProcess(pid, 0)
+ #define WAIT_PROCESS(pid) WaitForSingleObject(pid, INFINITE)
+@@ -88,6 +89,7 @@ namespace Inkscape::Extension::Implementation {
+ const std::map<std::string, Script::interpreter_t> Script::interpreterTab = {
+     // clang-format off
+ #ifdef _WIN32
++#include <io.h> // close, unlink
+     { "perl",    {"perl-interpreter",    {"wperl"             }}},
+     { "python",  {"python-interpreter",  {"pythonw"           }}},
+ #elif defined __APPLE__
+@@ -629,6 +631,7 @@ void Script::effect(Inkscape::Extension::Effect *mod, ExecutionEnv *executionEnv
+ static size_t get_cmdline_budget()
+ {
+ #ifdef _WIN32
++#include <io.h> // close, unlink
+     // Windows: Length limit is fixed at 32767
+     // Leave 4096 of overhead for executable and files (rough overestimate)
+     return 32767 - 4096;
+diff --git a/src/extension/implementation/xslt.cpp b/src/extension/implementation/xslt.cpp
+index d6d6b83da081743d7658e2b31410e9c5c530ca0c..a7925f52a3cc38c586046133d0509721adbdf353 100644
+--- a/src/extension/implementation/xslt.cpp
++++ b/src/extension/implementation/xslt.cpp
+@@ -15,7 +15,11 @@
+ 
+ #include "xslt.h"
+ 
++#ifdef _MSC_VER
++#include <io.h> // close
++#else
+ #include <unistd.h>
++#endif
+ #include <clocale>
+ #include <cstring>
+ #include <glibmm/fileutils.h>
+diff --git a/src/inkscape-application.cpp b/src/inkscape-application.cpp
+index aeef0e27a1e341418d477df310566b111725ab5d..ac2bd52949a8bff543d5cb8235517c9a4e454165 100644
+--- a/src/inkscape-application.cpp
++++ b/src/inkscape-application.cpp
+@@ -43,7 +43,12 @@
+ #include <cerrno>  // History file
+ #include <regex>
+ #include <numeric>
++#ifdef _MSC_VER
++#include <io.h>      // isatty, unlink
++#include <process.h> // getpid
++#else
+ #include <unistd.h>
++#endif
+ #include <chrono>
+ #include <thread>
+ 
+diff --git a/src/inkscape-main.cpp b/src/inkscape-main.cpp
+index a27777d4faebfa10c3e10f08c7acb449d2a23535..d267d00e8e40e73d59a65cb6ff479fb2c47e56aa 100644
+--- a/src/inkscape-main.cpp
++++ b/src/inkscape-main.cpp
+@@ -18,6 +18,7 @@
+ #undef IGNORE
+ #undef near
+ #include <fcntl.h> // _O_BINARY
++#include <io.h>    // _setmode
+ #include <boost/algorithm/string/join.hpp>
+ #endif
+ 
+diff --git a/src/inkscape.cpp b/src/inkscape.cpp
+index ceed72a36b96c74df5dc8631ddfbbe3c5d9faf50..a67c53488aeb42635d8df1e54c1d681f23e9c96b 100644
+--- a/src/inkscape.cpp
++++ b/src/inkscape.cpp
+@@ -15,7 +15,11 @@
+  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
+  */
+ 
++#ifdef _MSC_VER
++#include <io.h>
++#else
+ #include <unistd.h>
++#endif
+ 
+ #include <boost/stacktrace.hpp>
+ #ifdef _WIN32
+diff --git a/src/inkview-main.cpp b/src/inkview-main.cpp
+index 92cefc3bd222c3bd5db4aca14740574dc4472b03..5a18afc0bea986ec40f5396fee2a3fac1d93de83 100644
+--- a/src/inkview-main.cpp
++++ b/src/inkview-main.cpp
+@@ -18,6 +18,7 @@
+ #undef IGNORE
+ #undef near
+ #include <fcntl.h> // _O_BINARY
++#include <io.h>    // _setmode
+ #endif
+ #include <gsl/gsl_errno.h>
+ 
+diff --git a/src/io/file.cpp b/src/io/file.cpp
+index b7815ec2e04b7b3abb80c146b8e0877ed558741a..704fda4f9b690b0805e8cf6a52351d5e0f967baa 100644
+--- a/src/io/file.cpp
++++ b/src/io/file.cpp
+@@ -12,7 +12,11 @@
+ 
+ #include <iostream>
+ #include <memory>
++#ifdef _MSC_VER
++#include <io.h> // close, unlink
++#else
+ #include <unistd.h>
++#endif
+ #include <glibmm/fileutils.h>
+ #include <glibmm/miscutils.h>
+ #include <giomm/file.h>
+diff --git a/src/io/resource.cpp b/src/io/resource.cpp
+index 1241b88ac7b10e033f988624fc2db57d43aff15d..60dbd395dc12bccd93967f69da344c648d9dfc2f 100644
+--- a/src/io/resource.cpp
++++ b/src/io/resource.cpp
+@@ -457,7 +457,7 @@ std::string profile_path()
+         if (prefdir.empty()) {
+             prefdir =  Glib::build_filename(get_user_config_dir(), INKSCAPE_PROFILE_DIR);
+             // In case the XDG user config dir of the moment does not yet exist...
+-            int mode = S_IRWXU;
++            int mode = 0700; // S_IRWXU
+ #ifdef S_IRGRP
+             mode |= S_IRGRP;
+ #endif
+diff --git a/src/ui/dialog/export.cpp b/src/ui/dialog/export.cpp
+index 143b1e297c8bb3e4f7b1499fb235d2958a54bc25..2493a950f6d97c70f0dc80728d7dc8cc278ad4ed 100644
+--- a/src/ui/dialog/export.cpp
++++ b/src/ui/dialog/export.cpp
+@@ -22,6 +22,11 @@
+ #include <glibmm/i18n.h>
+ #include <glibmm/miscutils.h>
+ #include <gtkmm/notebook.h>
++#ifdef _MSC_VER
++#include <io.h> // close
++#else
++#include <unistd.h>
++#endif
+ 
+ #include "desktop.h"
+ #include "extension/output.h"
+@@ -186,7 +191,7 @@ bool Export::checkOrCreateDirectory(std::string const &filename)
+     std::string dirname = Glib::path_get_dirname(path);
+ 
+     if (dirname.empty() || !Inkscape::IO::file_test(dirname.c_str(), (GFileTest)(G_FILE_TEST_EXISTS | G_FILE_TEST_IS_DIR))) {
+-        if (g_mkdir_with_parents(dirname.c_str(), S_IRWXU) != 0) {
++        if (g_mkdir_with_parents(dirname.c_str(), 0700) != 0) {
+             Glib::ustring safeDir = Inkscape::IO::sanitizeString(dirname.c_str());
+             Glib::ustring error = g_strdup_printf(_("Directory <b>%s</b> does not exist and can't be created.\n"), safeDir.c_str());
+             desktop->messageStack()->flash(Inkscape::ERROR_MESSAGE, error.c_str());
+diff --git a/src/ui/dialog/print.cpp b/src/ui/dialog/print.cpp
+index 9f959eea5f1f6b456976bdbe6bce305585a409df..4290535793915b1062057e4e9f0f376980266fa4 100644
+--- a/src/ui/dialog/print.cpp
++++ b/src/ui/dialog/print.cpp
+@@ -18,6 +18,11 @@
+ #include <glibmm/convert.h>
+ #include <glibmm/fileutils.h>
+ #include <glibmm/i18n.h>
++#ifdef _MSC_VER
++#include <io.h> // close
++#else
++#include <unistd.h>
++#endif
+ 
+ #include "extension/internal/cairo-render-context.h"
+ #include "extension/internal/cairo-renderer.h"
+diff --git a/src/util/font-collections.cpp b/src/util/font-collections.cpp
+index 35cda63a973db03af8f9ba5c5cb00391daec6ba4..91c190a7944718e45b84e7e0a65dcb089594cf8d 100644
+--- a/src/util/font-collections.cpp
++++ b/src/util/font-collections.cpp
+@@ -14,6 +14,7 @@
+ 
+ #include <fstream>
+ // #include <iostream>
++#include <glib/gstdio.h>
+ #include <gtkmm.h>
+ 
+ #include "io/resource.h"
+@@ -46,11 +47,7 @@ void FontCollections::init()
+     static bool build_dir = true;
+ 
+     if(build_dir) {
+-#ifdef _WIN32
+-        mkdir(directory.c_str());
+-#else
+-        mkdir(directory.c_str(), S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH);
+-#endif
++        g_mkdir(directory.c_str(), 0775); // rwxrwxr-x
+         build_dir = false;
+     }
+ 
+diff --git a/src/xml/repr-io.cpp b/src/xml/repr-io.cpp
+index 697e4672ce5536729a1451b8162273424aa9e736..22fd2ed89934264dc3c82fcbf44c6e6eaf1e402f 100644
+--- a/src/xml/repr-io.cpp
++++ b/src/xml/repr-io.cpp
+@@ -673,7 +673,7 @@ bool sp_repr_save_rebased_file(Document *doc, gchar const *const filename, gchar
+     {
+         size_t const filename_len = strlen(filename);
+         compress = ( filename_len > 5
+-                     && strcasecmp(".svgz", filename + filename_len - 5) == 0 );
++                     && g_ascii_strcasecmp(".svgz", filename + filename_len - 5) == 0 );
+     }
+ 
+     Inkscape::IO::dump_fopen_call( filename, "B" );

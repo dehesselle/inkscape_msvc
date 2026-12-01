@@ -128,7 +128,6 @@ if ($Devlibs) {
 }
 if (-not $VsGenerator) { $VsGenerator = Get-VsGenerator }
 $values['@VS_GENERATOR@'] = $VsGenerator
-$values['@REPO_DIR@'] = ConvertTo-CMakePath $repo
 $values['@DEPENDENCIES@'] += '; features: ' + $(if ($Features.Count) { $Features -join ', ' } else { 'none' })
 $values['@MANIFEST_FEATURES@'] = $Features -join ';'
 $options = Get-FeatureOptions $repo $Features

@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sat, 28 Nov 2026 21:21:26 +0100
+Subject: [PATCH] CMake: Define G_DISABLE_ASSERT per configuration
+
+G_DISABLE_ASSERT was derived from CMAKE_BUILD_TYPE, which multi-config
+generators such as Visual Studio ignore; use a generator expression
+there. MSVC's default flags spell NDEBUG as /DNDEBUG, so accept both
+spellings in single-config builds.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Patch-Block: cmake
+---
+ CMakeScripts/DefineDependsandFlags.cmake | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/CMakeScripts/DefineDependsandFlags.cmake b/CMakeScripts/DefineDependsandFlags.cmake
+index 7c1da671e908f2b9a833e7f65ba2a1bee7f24d26..c333012e35cb556aff4b72cdd92023463acfb41a 100644
+--- a/CMakeScripts/DefineDependsandFlags.cmake
++++ b/CMakeScripts/DefineDependsandFlags.cmake
+@@ -10,10 +10,16 @@ include_directories(
+ )
+ 
+ # NDEBUG implies G_DISABLE_ASSERT
++get_property(_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
++if(_multi_config)
++    # e.g. Visual Studio: the configuration is chosen at build time
++    add_compile_definitions($<$<NOT:$<CONFIG:Debug>>:G_DISABLE_ASSERT>)
++else()
+ string(TOUPPER ${CMAKE_BUILD_TYPE} CMAKE_BUILD_TYPE_UPPER)
+-if(CMAKE_CXX_FLAGS_${CMAKE_BUILD_TYPE_UPPER} MATCHES "-DNDEBUG")
++if(CMAKE_CXX_FLAGS_${CMAKE_BUILD_TYPE_UPPER} MATCHES "[-/]DNDEBUG")
+     list(APPEND INKSCAPE_CXX_FLAGS "-DG_DISABLE_ASSERT")
+ endif()
++endif()
+ 
+ # AddressSanitizer
+ # Clang's AddressSanitizer can detect more memory errors and is more powerful

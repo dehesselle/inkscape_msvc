@@ -1,0 +1,441 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sat, 28 Nov 2026 23:51:32 +0100
+Subject: [PATCH] CMake: Export what the shared libraries define with MSVC
+
+inkscape_base has no export annotations. MinGW's linker exports the
+symbols a DLL defines by itself; MSVC's exports nothing, and CMake's
+WINDOWS_EXPORT_ALL_SYMBOLS exports every external symbol of every
+object file: 155920 for inkscape_base, more than the 65535 a DLL can
+have (LNK1189). Most of them are the inline functions and template
+instantiations each object carries a copy of.
+
+CMakeScripts/msvc-export-def.py reads the object files and exports
+only what they define for themselves: external symbols in sections
+that aren't COMDATs or are COMDATs that must not have duplicates
+(about 13000 for inkscape_base). Consumers compile their own copies of
+the rest from the headers. inkscape_msvc_export_definitions() runs it
+before linking and passes the .def file to the linker; it is used for
+inkscape_base and for the shared library of the tests.
+
+With MSVC, the executables and tests can only use a variable of a DLL
+through a declaration with __declspec(dllimport); MinGW imports them
+automatically. inkscape-base-data.h provides INKSCAPE_BASE_DATA for the
+variables of inkscape_base that they use: Preferences::_instance (read
+by the inline Preferences::get()), Inkscape::GC::Core::_ops,
+Extension::db, and Inkscape::Util::Statics::instance, which the
+libnrtype unit tests use through the unit-test library. Every DLL that
+inkscape_msvc_export_definitions() handles passes INKSCAPE_BASE_DLL to
+its consumers only, so INKSCAPE_BASE_DATA imports in the code that
+uses a DLL and is empty in the DLL itself. The tests' shared library
+gets the same for DocPerCaseTest::_doc.
+
+lib2geom, a separate project that Inkscape builds as a DLL too, gets
+CMake's WINDOWS_EXPORT_ALL_SYMBOLS: it is small enough (about 7600
+exports), and without exports the linker writes no import library.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Patch-Block: cmake
+---
+ CMakeScripts/DefineDependsandFlags.cmake |   2 +
+ CMakeScripts/MSVCExportDefinitions.cmake |  30 +++++
+ CMakeScripts/msvc-export-def.py          | 136 +++++++++++++++++++++++
+ src/3rdparty/CMakeLists.txt              |   5 +
+ src/CMakeLists.txt                       |   6 +
+ src/extension/db.h                       |   3 +-
+ src/inkgc/gc-core.h                      |   4 +-
+ src/inkscape-base-data.h                 |  23 ++++
+ src/preferences.h                        |   3 +-
+ src/util/statics.h                       |   3 +-
+ testfiles/CMakeLists.txt                 |   1 +
+ testfiles/doc-per-case-test.h            |  10 +-
+ 12 files changed, 221 insertions(+), 5 deletions(-)
+ create mode 100644 CMakeScripts/MSVCExportDefinitions.cmake
+ create mode 100644 CMakeScripts/msvc-export-def.py
+ create mode 100644 src/inkscape-base-data.h
+
+diff --git a/CMakeScripts/DefineDependsandFlags.cmake b/CMakeScripts/DefineDependsandFlags.cmake
+index bd37cd3868b4ecd8c861042e640b13d5ac7d9048..cf547614dbc15f9482c61669b56baf3a650fa758 100644
+--- a/CMakeScripts/DefineDependsandFlags.cmake
++++ b/CMakeScripts/DefineDependsandFlags.cmake
+@@ -542,6 +542,8 @@ endif ()
+ # Not "python3": Python on Windows only installs python.exe.
+ find_package(Python3 REQUIRED COMPONENTS Interpreter)
+ 
++include(${CMAKE_CURRENT_LIST_DIR}/MSVCExportDefinitions.cmake)
++
+ list(REMOVE_DUPLICATES INKSCAPE_LIBS)
+ 
+ include(${CMAKE_CURRENT_LIST_DIR}/ConfigChecks.cmake) # TODO: Check if this needs to be "hidden" here
+diff --git a/CMakeScripts/MSVCExportDefinitions.cmake b/CMakeScripts/MSVCExportDefinitions.cmake
+new file mode 100644
+index 0000000000000000000000000000000000000000..d05ee93d2d709a947e1d926a330102eb8b79bc0b
+--- /dev/null
++++ b/CMakeScripts/MSVCExportDefinitions.cmake
+@@ -0,0 +1,30 @@
++# SPDX-License-Identifier: GPL-2.0-or-later
++#
++# inkscape_msvc_export_definitions(<target>)
++#
++# With MSVC, exports the functions and variables that the shared library
++# <target> defines itself, as GNU ld's automatic export does for MinGW.
++# Inkscape has no export annotations, MSVC has no automatic export, and
++# CMake's WINDOWS_EXPORT_ALL_SYMBOLS exports far more than the 65535 symbols
++# a DLL can have (see msvc-export-def.py). Does nothing for other compilers or
++# for static libraries.
++
++function(inkscape_msvc_export_definitions target)
++    if(NOT MSVC)
++        return()
++    endif()
++    get_target_property(type ${target} TYPE)
++    if(NOT type STREQUAL "SHARED_LIBRARY")
++        return()
++    endif()
++    set(dir "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${target}.dir")
++    set(objects "${dir}/export-objects-$<CONFIG>.txt")
++    set(def "${dir}/exports-$<CONFIG>.def")
++    file(GENERATE OUTPUT "${objects}" CONTENT "$<JOIN:$<TARGET_OBJECTS:${target}>,\n>\n")
++    add_custom_command(TARGET ${target} PRE_LINK
++        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/msvc-export-def.py" "${objects}" "${def}"
++        VERBATIM)
++    target_link_options(${target} PRIVATE "/DEF:${def}")
++    # Code outside the DLL imports its variables (inkscape-base-data.h).
++    target_compile_definitions(${target} INTERFACE INKSCAPE_BASE_DLL)
++endfunction()
+diff --git a/CMakeScripts/msvc-export-def.py b/CMakeScripts/msvc-export-def.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..70a52df166a4bb29c14a842eba1faf1f83929f39
+--- /dev/null
++++ b/CMakeScripts/msvc-export-def.py
+@@ -0,0 +1,136 @@
++#!/usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-or-later
++"""Write a module-definition (.def) file that exports what a DLL defines.
++
++MSVC has no automatic export like GNU ld's for MinGW, and CMake's
++WINDOWS_EXPORT_ALL_SYMBOLS exports every external symbol of every object file,
++including the inline functions and template instantiations that each object
++carries a copy of. For inkscape_base that is far more than the 65535 exports a
++DLL can have.
++
++This script exports only the external symbols an object file defines for
++itself: those in sections that are not COMDATs, or COMDATs that must not have
++duplicates (/Gy puts every function into one). Inline functions, template
++instantiations, vtables, RTTI and literals are COMDATs that the linker may pick
++from any object ("any", "same size", "exact match", "largest"); a consumer
++compiles its own copy from the headers, so they need no export.
++
++Variables are exported with DATA. Unlike MinGW, MSVC can only import them
++through a declaration with __declspec(dllimport).
++
++Usage: msvc-export-def.py <file with one object path per line> <output .def>
++"""
++
++import struct
++import sys
++
++IMAGE_SCN_CNT_CODE = 0x00000020
++IMAGE_SCN_LNK_COMDAT = 0x00001000
++IMAGE_SYM_CLASS_EXTERNAL = 2
++IMAGE_SYM_CLASS_STATIC = 3
++IMAGE_COMDAT_SELECT_NODUPLICATES = 1
++IMAGE_COMDAT_SELECT_ASSOCIATIVE = 5
++
++BIGOBJ_CLASS_ID = bytes.fromhex("c7a1bad1eebaa94baf20faf66aa4dcb8")
++
++# Not exported even when defined in a section of their own.
++SKIP_PREFIXES = ("__imp_", "__real@", "__xmm@", "__ymm@", "??_C@", "__guard", "$")
++
++
++def read_object(path):
++    """Yield (name, is_code) for the symbols this object exports."""
++    with open(path, "rb") as f:
++        data = f.read()
++
++    sig1, sig2 = struct.unpack_from("<HH", data, 0)
++    if sig1 == 0 and sig2 == 0xFFFF and data[12:28] == BIGOBJ_CLASS_ID:
++        # ANON_OBJECT_HEADER_BIGOBJ (/bigobj)
++        num_sections, sym_offset, num_symbols = struct.unpack_from("<III", data, 44)
++        sections_offset = 56
++        sym_size, sym_format, big = 20, "<8sIiHBB", True
++    elif sig1 == 0 and sig2 == 0xFFFF:
++        return  # another anonymous object, e.g. /GL (LTCG) intermediate code
++    else:
++        # IMAGE_FILE_HEADER
++        (num_sections, _, sym_offset, num_symbols,
++         opt_size, _) = struct.unpack_from("<HIIIHH", data, 2)
++        sections_offset = 20 + opt_size
++        sym_size, sym_format, big = 18, "<8sIhHBB", False
++
++    characteristics = {}
++    for i in range(num_sections):
++        (flags,) = struct.unpack_from("<I", data, sections_offset + 40 * i + 36)
++        characteristics[i + 1] = flags
++
++    strings = sym_offset + sym_size * num_symbols
++
++    def name_of(raw):
++        if raw[:4] == b"\0\0\0\0":
++            (offset,) = struct.unpack_from("<I", raw, 4)
++            end = data.index(b"\0", strings + offset)
++            return data[strings + offset:end].decode("utf-8", "replace")
++        return raw.rstrip(b"\0").decode("utf-8", "replace")
++
++    selection = {}    # section -> COMDAT selection
++    associated = {}   # associative section -> section it belongs to
++    externals = []    # (name, section)
++    i = 0
++    while i < num_symbols:
++        offset = sym_offset + sym_size * i
++        raw, value, section, _, storage, aux = struct.unpack_from(sym_format, data, offset)
++        if (storage == IMAGE_SYM_CLASS_STATIC and aux and value == 0 and section > 0
++                and characteristics.get(section, 0) & IMAGE_SCN_LNK_COMDAT
++                and section not in selection):
++            # Section definition: the first auxiliary record has the selection.
++            aux_offset = offset + sym_size
++            number, sel = struct.unpack_from("<HB", data, aux_offset + 12)
++            if big:
++                (high,) = struct.unpack_from("<H", data, aux_offset + 16)
++                number |= high << 16
++            selection[section] = sel
++            if sel == IMAGE_COMDAT_SELECT_ASSOCIATIVE:
++                associated[section] = number
++        elif storage == IMAGE_SYM_CLASS_EXTERNAL and section > 0:
++            externals.append((name_of(raw), section))
++        i += 1 + aux
++
++    for name, section in externals:
++        flags = characteristics.get(section, 0)
++        if flags & IMAGE_SCN_LNK_COMDAT:
++            sel = selection.get(section, 0)
++            if sel == IMAGE_COMDAT_SELECT_ASSOCIATIVE:
++                sel = selection.get(associated.get(section, 0), 0)
++            if sel != IMAGE_COMDAT_SELECT_NODUPLICATES:
++                continue
++        if name.startswith(SKIP_PREFIXES):
++            continue
++        yield name, bool(flags & IMAGE_SCN_CNT_CODE)
++
++
++def main(list_file, def_file):
++    with open(list_file, encoding="utf-8") as f:
++        objects = [line.strip() for line in f if line.strip()]
++    exports = {}
++    for obj in objects:
++        for name, is_code in read_object(obj):
++            exports[name] = is_code
++    if len(exports) > 65535:
++        sys.exit(f"{def_file}: {len(exports)} exports, more than a DLL can have (65535)")
++    lines = ["EXPORTS"]
++    for name in sorted(exports):
++        lines.append(f"    {name}" if exports[name] else f"    {name} DATA")
++    content = "\n".join(lines) + "\n"
++    try:
++        with open(def_file, encoding="utf-8") as f:
++            if f.read() == content:
++                return  # unchanged: don't touch the file
++    except OSError:
++        pass
++    with open(def_file, "w", encoding="utf-8", newline="\n") as f:
++        f.write(content)
++
++
++if __name__ == "__main__":
++    if len(sys.argv) != 3:
++        sys.exit(__doc__)
++    main(sys.argv[1], sys.argv[2])
+diff --git a/src/3rdparty/CMakeLists.txt b/src/3rdparty/CMakeLists.txt
+index bd6d148149f2a5b8a932efa5562130322bad9e2a..86368d32277c3d7966f51bf1ad73e2456988a41d 100644
+--- a/src/3rdparty/CMakeLists.txt
++++ b/src/3rdparty/CMakeLists.txt
+@@ -3,6 +3,11 @@ if(WITH_INTERNAL_2GEOM)
+     include(FetchContent)
+     FetchContent_Declare(2Geom SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/2geom" OVERRIDE_FIND_PACKAGE)
+     FetchContent_MakeAvailable(2Geom)
++    # lib2geom has no export annotations. Unlike inkscape_base it is small
++    # enough for CMake's automatic export (about 7600 symbols with MSVC).
++    if(MSVC AND 2GEOM_BUILD_SHARED)
++        set_target_properties(2geom PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
++    endif()
+ endif()
+ 
+ if(WITH_INTERNAL_UEMF)
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index df80d7a74a6bbb5c1cc1780151ad30464c58e5e7..a8281716740c55ea0f4c63cc9d3b504deaab5b7c 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -115,6 +115,7 @@ target_sources(inkscape_base PRIVATE
+   guide-snapper.h
+   grid-snapper.h
+   id-clash.h
++  inkscape-base-data.h
+   inkscape-version.h
+   inkscape-version-info.h
+   inkscape.h
+@@ -364,6 +365,11 @@ target_link_libraries(inkscape_base
+         2Geom::2geom
+ )
+ 
++# MSVC: export what inkscape_base defines, as MinGW does by itself. Code
++# outside of it imports its variables through INKSCAPE_BASE_DATA
++# (inkscape-base-data.h).
++inkscape_msvc_export_definitions(inkscape_base)
++
+ # Link inkscape and inkview against inkscape_base
+ target_link_libraries(inkscape inkscape_base)
+ target_link_libraries(inkview inkscape_base)
+diff --git a/src/extension/db.h b/src/extension/db.h
+index 834d156f15c02314e6ce697ab1b680dfe4f7eae3..4e64f615d289f7600ef4623d5f0aa4adefd1dcd8 100644
+--- a/src/extension/db.h
++++ b/src/extension/db.h
+@@ -24,6 +24,7 @@
+ #include <glib.h>
+ 
+ #include "extension.h"
++#include "inkscape-base-data.h"
+ 
+ namespace Inkscape::Extension {
+ 
+@@ -66,7 +67,7 @@ public:
+     std::vector<Effect*> get_effect_list();
+ }; /* class DB */
+ 
+-extern DB db;
++extern INKSCAPE_BASE_DATA DB db;
+ 
+ }  // namespace Inkscape::Extension
+ 
+diff --git a/src/inkgc/gc-core.h b/src/inkgc/gc-core.h
+index cbd4b7ef4c40d803285bcb318407e046a572cfa5..0da274931477a34e3cf64da6cb9ef5e393bf77ef 100644
+--- a/src/inkgc/gc-core.h
++++ b/src/inkgc/gc-core.h
+@@ -16,6 +16,8 @@
+ #include <new>
+ #include <cstdlib>
+ 
++#include "inkscape-base-data.h"
++
+ # include <gc.h>
+ 
+ namespace Inkscape {
+@@ -113,7 +115,7 @@ public:
+         return _ops.free(ptr);
+     }
+ private:
+-    static Ops _ops;
++    static INKSCAPE_BASE_DATA Ops _ops;
+ };
+ 
+ inline void init() {
+diff --git a/src/inkscape-base-data.h b/src/inkscape-base-data.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..425b0f5227830d73cfb874fef87266a506d8ef89
+--- /dev/null
++++ b/src/inkscape-base-data.h
+@@ -0,0 +1,23 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/** @file
++ * INKSCAPE_BASE_DATA marks the variables of inkscape_base (and of the unit-test
++ * libraries built from its sources) that code outside of the DLL (the
++ * executables, the tests) uses, for example through inline functions.
++ *
++ * With MSVC, code outside a DLL can only use a variable of the DLL through a
++ * declaration with __declspec(dllimport); MinGW imports them automatically.
++ * The DLL itself defines the variables and exports them
++ * (CMakeScripts/msvc-export-def.py); only its consumers get INKSCAPE_BASE_DLL
++ * (CMakeScripts/MSVCExportDefinitions.cmake).
++ */
++
++#ifndef INKSCAPE_BASE_DATA_H
++#define INKSCAPE_BASE_DATA_H
++
++#if defined(_MSC_VER) && defined(INKSCAPE_BASE_DLL)
++#define INKSCAPE_BASE_DATA __declspec(dllimport)
++#else
++#define INKSCAPE_BASE_DATA
++#endif
++
++#endif // INKSCAPE_BASE_DATA_H
+diff --git a/src/preferences.h b/src/preferences.h
+index 90cc90502cb118bc8c64af20257910e9b6bded00..024db886e460a8118490205cd5d7a689debf2592 100644
+--- a/src/preferences.h
++++ b/src/preferences.h
+@@ -25,6 +25,7 @@
+ #include <vector>
+ #include <2geom/point.h>
+ 
++#include "inkscape-base-data.h"
+ #include "xml/repr.h"
+ #include "util/scope_exit.h"
+ 
+@@ -772,7 +773,7 @@ private:
+     // privilege escalation methods for PrefNodeObserver
+     static _ObserverData *_get_pref_observer_data(Observer &o) { return o._data.get(); }
+ 
+-    static Preferences *_instance;
++    static INKSCAPE_BASE_DATA Preferences *_instance;
+ 
+ friend class PrefNodeObserver;
+ friend class Entry;
+diff --git a/src/util/statics.h b/src/util/statics.h
+index 225f0f45d0781314c42dcdd85effcb8496f5c7f1..4503fab35eb109f531323cb49d50b8fe185c8bf1 100644
+--- a/src/util/statics.h
++++ b/src/util/statics.h
+@@ -8,6 +8,7 @@
+ #include <atomic>
+ #include <cassert>
+ #include <mutex>
++#include "inkscape-base-data.h"
+ #include "unsafe-optional.h"
+ 
+ /**
+@@ -98,7 +99,7 @@ public:
+ 
+ private:
+     /// Pointer to the global instance which lives on the stack of main().
+-    static Statics *instance;
++    static INKSCAPE_BASE_DATA Statics *instance;
+ 
+     std::mutex lock;
+     detail::FuncListItem *head = nullptr;
+diff --git a/testfiles/CMakeLists.txt b/testfiles/CMakeLists.txt
+index ae55f4e1cd6df4b931740b449736075dd2b20493..84f53946d142b931a8a6bd54774fc84d997bab28 100644
+--- a/testfiles/CMakeLists.txt
++++ b/testfiles/CMakeLists.txt
+@@ -141,6 +141,7 @@ if(WITH_CAPYPDF)
+ endif()
+ 
+ add_library(cpp_test_static_library SHARED inkscape-test.cpp doc-per-case-test.cpp compare-paths-test.h lpespaths-test.h store-integrity-test.h test-with-svg-object-pairs.cpp)
++inkscape_msvc_export_definitions(cpp_test_static_library)
+ target_link_libraries(cpp_test_static_library PUBLIC ${GTEST_LIBRARIES} inkscape_base)
+ 
+ add_custom_target(tests)
+diff --git a/testfiles/doc-per-case-test.h b/testfiles/doc-per-case-test.h
+index 24a8b88b759fa8769d56b7b5e2669d59aaa47fa4..9f849c8fe6897096d92396fd238221a73aec2a92 100644
+--- a/testfiles/doc-per-case-test.h
++++ b/testfiles/doc-per-case-test.h
+@@ -14,6 +14,14 @@
+ 
+ #include "document.h"
+ 
++// With MSVC, the tests can only use a variable of the DLL cpp_test_static_library
++// through a declaration with __declspec(dllimport) (see inkscape-base-data.h).
++#if defined(_MSC_VER) && !defined(cpp_test_static_library_EXPORTS)
++#define CPP_TEST_DATA __declspec(dllimport)
++#else
++#define CPP_TEST_DATA
++#endif
++
+ /**
+  * Simple fixture that creates a single SPDocument to be shared between all tests
+  * in this test case.
+@@ -24,7 +32,7 @@ protected:
+     static void SetUpTestCase();
+     static void TearDownTestCase();
+ 
+-    static std::unique_ptr<SPDocument> _doc;
++    static CPP_TEST_DATA std::unique_ptr<SPDocument> _doc;
+ };
+ 
+ /*

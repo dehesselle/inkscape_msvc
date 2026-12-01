@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sat, 28 Nov 2026 21:40:38 +0100
+Subject: [PATCH] CMake: Link CapyPDF only when it is enabled
+
+The generator expression tested the string "WITH_CAPYPDF", which is
+always true, instead of the variable, so configuring with
+WITH_CAPYPDF=OFF failed: the target Inkscape::CapyPDF does not exist.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Patch-Block: cmake
+---
+ src/CMakeLists.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 279c321be9e482aeaf16d5e128c7cdec2d952189..b20617330a18f29efaefcf629724c612a059cc6f 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -346,7 +346,7 @@ target_link_libraries(inkscape_base
+         croco_LIB
+         adaptagrams_LIB
+         Uemf::uemf
+-        $<$<BOOL:WITH_CAPYPDF>:Inkscape::CapyPDF>
++        $<$<BOOL:${WITH_CAPYPDF}>:Inkscape::CapyPDF>
+     PUBLIC
+         ${INKSCAPE_LIBS}
+         2Geom::2geom

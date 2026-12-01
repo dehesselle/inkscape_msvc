@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sat, 28 Nov 2026 22:13:09 +0100
-Subject: [PATCH 2/3] Make the default-value macros usable from C++
+Subject: [PATCH] Make the default-value macros usable from C++
 
 U_RCL_DEF, U_RCL16_DEF, U_PAN_ALL0 and U_PAN_ALL1 expand to C compound
 literals, which C++ only has as a GCC and Clang extension; MSVC rejects

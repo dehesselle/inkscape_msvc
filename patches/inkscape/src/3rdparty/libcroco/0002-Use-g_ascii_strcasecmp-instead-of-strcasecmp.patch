@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
 Date: Sat, 28 Nov 2026 22:38:39 +0100
-Subject: [PATCH 2/2] Use g_ascii_strcasecmp instead of strcasecmp
+Subject: [PATCH] Use g_ascii_strcasecmp instead of strcasecmp
 
 strcasecmp is POSIX; MSVC doesn't have it, and C compiles the call
 with an implicit declaration, so it only fails at link time. The rest

@@ -1,0 +1,210 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sun, 29 Nov 2026 23:05:53 +0100
+Subject: [PATCH] CMake: Bundle the Python of the extensions in vcpkg builds
+
+MinGW builds bundle MSYS2's Python with the extensions' packages
+(InstallMSYS2.cmake). For vcpkg builds, the inkscape-python port of
+the vcpkg tree has CPython with those packages, pycairo and PyGObject,
+and the ports' introspection features have the typelibs.
+VcpkgPython.cmake adds them to the build tree and the install prefix:
+
+- python.exe, pythonw.exe and Python's DLL in bin/, which Inkscape puts
+  first on PATH before it runs pythonw. Python finds its standard
+  library and site-packages next to the executable (bin/Lib, bin/DLLs),
+  and loads extension modules with the executable's folder in the DLL
+  search path, so PyGObject's modules use the DLLs in bin/. They are
+  copied again only when vcpkg's ABI hash of one of the ports changes.
+- the typelibs in lib/girepository-1.0, where girepository looks
+  relative to its DLL, and the DLLs that the typelibs' libraries and
+  PyGObject's and pycairo's modules load.
+
+The install compiles the Python modules to byte code, as
+InstallMSYS2.cmake does. Without the Python in the vcpkg tree, nothing
+is done.
+
+Patch-Block: vcpkg
+---
+ CMakeScripts/InstallVcpkg.cmake   |  25 +++++++-
+ CMakeScripts/VcpkgBuildTree.cmake |  10 ++-
+ CMakeScripts/VcpkgPython.cmake    | 101 ++++++++++++++++++++++++++++++
+ 3 files changed, 133 insertions(+), 3 deletions(-)
+ create mode 100644 CMakeScripts/VcpkgPython.cmake
+
+diff --git a/CMakeScripts/InstallVcpkg.cmake b/CMakeScripts/InstallVcpkg.cmake
+index 8c48ac62c09dcb26d288d807414e9a8fb2439ceb..9231a4b87e12d9fa4d3bb39dae498a508c584629 100644
+--- a/CMakeScripts/InstallVcpkg.cmake
++++ b/CMakeScripts/InstallVcpkg.cmake
+@@ -5,10 +5,11 @@
+ #
+ # The resulting prefix is relocatable:
+ #   bin/        Inkscape, its DLLs and the DLLs it depends on (including the
+-#               C++ runtime), GLib's helpers
++#               C++ runtime), GLib's helpers, and the Python of the extensions
++#               (bin/Lib, bin/DLLs)
+ #   etc/fonts/  fontconfig's configuration (found relative to its DLL)
+ #   lib/        modules of optional features (gdk-pixbuf loaders with their
+-#               loaders.cache, enchant's providers)
++#               loaders.cache, enchant's providers, typelibs)
+ #   share/      Inkscape's data, the compiled GSettings schemas, and the data
+ #               of optional features (poppler-data, GtkSourceView,
+ #               translations)
+@@ -134,3 +135,23 @@ install(CODE "
+     if(NOT _result EQUAL 0)
+         message(FATAL_ERROR \"VcpkgPixbufLoaders.cmake failed: \${_result}\")
+     endif()")
++
++# The Python of the extensions with PyGObject, the typelibs and the DLLs they
++# load; see VcpkgPython.cmake. Without it in vcpkg's tree, the script does
++# nothing. Python's modules are compiled to byte code, as InstallMSYS2.cmake
++# does.
++install(CODE "
++    execute_process(
++        COMMAND \"${CMAKE_COMMAND}\" \"-DPREFIX=\${CMAKE_INSTALL_PREFIX}\"
++                \"-DVARIANT=${_vcpkg_variant}\" \"-DRELEASE=${_vcpkg_prefix}\"
++                \"-DDUMPBIN=${VCPKG_DUMPBIN}\"
++                -P \"${CMAKE_SOURCE_DIR}/CMakeScripts/VcpkgPython.cmake\"
++        RESULT_VARIABLE _result)
++    if(NOT _result EQUAL 0)
++        message(FATAL_ERROR \"VcpkgPython.cmake failed: \${_result}\")
++    endif()
++    if(EXISTS \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/python.exe\")
++        message(STATUS \"Pre-compiling the Python distribution to byte code\")
++        execute_process(COMMAND \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/python.exe\" -m compileall -qq
++                                \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/Lib\")
++    endif()")
+diff --git a/CMakeScripts/VcpkgBuildTree.cmake b/CMakeScripts/VcpkgBuildTree.cmake
+index 059556696088b7dd8409e6a257b9aea2643b737b..4c84e0b403a6604ced08e49857664e30b9637d79 100644
+--- a/CMakeScripts/VcpkgBuildTree.cmake
++++ b/CMakeScripts/VcpkgBuildTree.cmake
+@@ -19,7 +19,8 @@
+ # and the runtime data of optional features: gdk-pixbuf loader modules
+ # (lib/gdk-pixbuf-2.0) with the DLLs they load, GtkSourceView's data files
+ # (share/gtksourceview-5), poppler's data files (share/poppler), enchant's
+-# providers (lib/enchant-2) and the translations (share/locale).
++# providers (lib/enchant-2), the translations (share/locale), and the Python
++# of the extensions with the typelibs (bin/, lib/girepository-1.0).
+ # bin/ is the runtime output directory; with a multi-configuration generator
+ # it may name the configuration ($<CONFIG>/bin), so the tree is the parent of
+ # the executables' folder.
+@@ -92,6 +93,13 @@ add_custom_command(TARGET vcpkg_build_tree POST_BUILD
+             "-DRELEASE=${_vcpkg_prefix}" "-DDUMPBIN=${VCPKG_DUMPBIN}"
+             -P "${CMAKE_SOURCE_DIR}/CMakeScripts/VcpkgPixbufLoaders.cmake"
+     VERBATIM)
++# The Python of the extensions with PyGObject, the typelibs and the DLLs they
++# load; see VcpkgPython.cmake.
++add_custom_command(TARGET vcpkg_build_tree POST_BUILD
++    COMMAND "${CMAKE_COMMAND}" "-DPREFIX=${_tree}" "-DVARIANT=${_vcpkg_variant}"
++            "-DRELEASE=${_vcpkg_prefix}" "-DDUMPBIN=${VCPKG_DUMPBIN}"
++            -P "${CMAKE_SOURCE_DIR}/CMakeScripts/VcpkgPython.cmake"
++    VERBATIM)
+ if(ENABLE_NLS)
+     # Inkscape's translations (po/) and those of the libraries; see
+     # VcpkgBuildTreeLocale.cmake.
+diff --git a/CMakeScripts/VcpkgPython.cmake b/CMakeScripts/VcpkgPython.cmake
+new file mode 100644
+index 0000000000000000000000000000000000000000..c4f42944e491b890d466243483319d29a7144886
+--- /dev/null
++++ b/CMakeScripts/VcpkgPython.cmake
+@@ -0,0 +1,101 @@
++# SPDX-License-Identifier: GPL-2.0-or-later
++# -----------------------------------------------------------------------------
++# cmake -DPREFIX=<build tree or install prefix>
++#       -DVARIANT=<vcpkg prefix of the configuration's variant>
++#       -DRELEASE=<vcpkg prefix of the release variant>
++#       -DDUMPBIN=<dumpbin.exe> -P VcpkgPython.cmake
++#
++# Adds the Python of the extensions to a prefix, when vcpkg's tree has it (the
++# inkscape-python port, with pycairo and pygobject in its site-packages):
++#   - bin/python.exe, bin/pythonw.exe and Python's DLL. Inkscape puts bin/ at
++#     the front of PATH and runs pythonw from there; Python finds its standard
++#     library and site-packages next to the executable, in bin/Lib and
++#     bin/DLLs. Python loads extension modules with the executable's folder in
++#     the DLL search path, so PyGObject's and pycairo's modules use the DLLs in
++#     bin/. They are copied again only when one of the ports changed.
++#   - the typelibs in lib/girepository-1.0, where GLib's girepository looks
++#     relative to its DLL, and the DLLs that the typelibs' libraries and
++#     PyGObject's and pycairo's modules load, from vcpkg's bin/ of the variant
++#     (no executable links them, so vcpkg's toolchain doesn't copy them). The
++#     modules are release builds (Python has no debug build); in a Debug tree
++#     they load the debug DLLs, which have the same names.
++# Without the Python in vcpkg's tree, nothing is done.
++# -----------------------------------------------------------------------------
++
++set(_python "${RELEASE}/tools/inkscape-python")
++if(NOT EXISTS "${_python}/python.exe")
++    return()
++endif()
++
++# The runtime, copied anew when a port changed (vcpkg's ABI hash of each).
++set(_abi "")
++foreach(_port inkscape-python pycairo pygobject)
++    set(_file "${RELEASE}/share/${_port}/vcpkg_abi_info.txt")
++    if(EXISTS "${_file}")
++        file(SHA256 "${_file}" _hash)
++        string(APPEND _abi "${_port} ${_hash}\n")
++    endif()
++endforeach()
++set(_stamp "${PREFIX}/bin/Lib/.vcpkg-python-abi")
++set(_old_abi "")
++if(EXISTS "${_stamp}")
++    file(READ "${_stamp}" _old_abi)
++endif()
++if(NOT _abi STREQUAL _old_abi)
++    message(STATUS "Copying Python to ${PREFIX}/bin")
++    file(REMOVE_RECURSE "${PREFIX}/bin/Lib" "${PREFIX}/bin/DLLs")
++    file(GLOB _files "${_python}/python*.exe" "${_python}/python3*.dll")
++    file(COPY ${_files} "${_python}/Lib" "${_python}/DLLs" DESTINATION "${PREFIX}/bin"
++        PATTERN "__pycache__" EXCLUDE)
++    file(WRITE "${_stamp}" "${_abi}")
++endif()
++
++# The typelibs and the libraries they name (the gir files list them).
++set(_modules "")
++file(GLOB _typelibs "${RELEASE}/lib/girepository-1.0/*.typelib")
++file(MAKE_DIRECTORY "${PREFIX}/lib/girepository-1.0")
++foreach(_typelib IN LISTS _typelibs)
++    get_filename_component(_file "${_typelib}" NAME)
++    file(COPY_FILE "${_typelib}" "${PREFIX}/lib/girepository-1.0/${_file}" ONLY_IF_DIFFERENT)
++    string(REGEX REPLACE "\\.typelib$" ".gir" _gir "${RELEASE}/share/gir-1.0/${_file}")
++    if(EXISTS "${_gir}")
++        file(STRINGS "${_gir}" _lines REGEX "shared-library=\"[^\"]+\"")
++        foreach(_line IN LISTS _lines)
++            string(REGEX REPLACE ".*shared-library=\"([^\"]+)\".*" "\\1" _libraries "${_line}")
++            string(REPLACE "," ";" _libraries "${_libraries}")
++            foreach(_library IN LISTS _libraries)
++                if(EXISTS "${VARIANT}/bin/${_library}")
++                    list(APPEND _modules "${VARIANT}/bin/${_library}")
++                else()
++                    message(WARNING "Typelib ${_file}: ${_library} not found in ${VARIANT}/bin")
++                endif()
++            endforeach()
++        endforeach()
++    endif()
++endforeach()
++file(GLOB_RECURSE _extensions
++    "${_python}/Lib/site-packages/gi/*.pyd"
++    "${_python}/Lib/site-packages/cairo/*.pyd")
++list(APPEND _modules ${_extensions})
++list(REMOVE_DUPLICATES _modules)
++
++set(CMAKE_GET_RUNTIME_DEPENDENCIES_PLATFORM "windows+pe")
++set(CMAKE_GET_RUNTIME_DEPENDENCIES_TOOL "dumpbin")
++set(CMAKE_GET_RUNTIME_DEPENDENCIES_COMMAND "${DUMPBIN}")
++file(GET_RUNTIME_DEPENDENCIES
++    LIBRARIES ${_modules}
++    RESOLVED_DEPENDENCIES_VAR _dlls
++    UNRESOLVED_DEPENDENCIES_VAR _unresolved
++    DIRECTORIES "${VARIANT}/bin"
++    # Python's DLL is the one copied above, not vcpkg's (python3 port).
++    PRE_EXCLUDE_REGEXES "^api-ms-" "^ext-ms-" "^(msvcp|vcruntime|concrt|vccorlib|ucrtbase)" "^python3"
++    POST_EXCLUDE_REGEXES "[/\\\\][Ss]ystem32[/\\\\]")
++if(_unresolved)
++    message(WARNING "Python modules and typelibs: unresolved DLLs ${_unresolved}")
++endif()
++foreach(_dll IN LISTS _dlls _modules)
++    if(_dll MATCHES "\\.dll$")
++        get_filename_component(_name "${_dll}" NAME)
++        file(COPY_FILE "${_dll}" "${PREFIX}/bin/${_name}" ONLY_IF_DIFFERENT)
++    endif()
++endforeach()

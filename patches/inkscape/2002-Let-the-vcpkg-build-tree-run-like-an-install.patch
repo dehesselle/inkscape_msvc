@@ -1,0 +1,164 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sun, 29 Nov 2026 15:57:22 +0100
+Subject: [PATCH] Let the vcpkg build tree run like an install
+
+With vcpkg on Windows, the executables in the build tree didn't run:
+GLib's helpers, fontconfig's configuration, the compiled GSettings
+schemas and Inkscape's data were only in the install prefix.
+
+The new target vcpkg_build_tree, a dependency of inkscape_base, gives
+the folder above the executables the layout of the prefix: GLib's
+helpers and the PDBs of vcpkg's DLLs next to the DLLs that the vcpkg
+toolchain copies there, etc/fonts, share/glib-2.0/schemas, and
+share/inkscape as a directory junction to the source tree's share/
+(unlike a symbolic link, a junction needs no privilege). Visual
+Studio's F5 then starts Inkscape without any environment, and makes
+inkscape the startup project of generated solutions.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Patch-Block: vcpkg
+---
+ CMakeLists.txt                    |  1 +
+ CMakeScripts/CreateJunction.cmake | 20 +++++++++++
+ CMakeScripts/LinkVcpkgPdbs.cmake  | 24 +++++++++++++
+ CMakeScripts/VcpkgBuildTree.cmake | 60 +++++++++++++++++++++++++++++++
+ 4 files changed, 105 insertions(+)
+ create mode 100644 CMakeScripts/CreateJunction.cmake
+ create mode 100644 CMakeScripts/LinkVcpkgPdbs.cmake
+ create mode 100644 CMakeScripts/VcpkgBuildTree.cmake
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index eae14b8b30660094ce10f939f05747c2615c4d41..7a63d49dcfac61d1c988410cb1c94077f13ebed8 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -199,6 +199,7 @@ if(MINGW)
+   include(CMakeScripts/InstallMSYS2.cmake)
+ elseif(WIN32 AND VCPKG_TOOLCHAIN)
+   include(CMakeScripts/InstallVcpkg.cmake)
++  include(CMakeScripts/VcpkgBuildTree.cmake)
+ endif()
+ 
+ # -----------------------------------------------------------------------------
+diff --git a/CMakeScripts/CreateJunction.cmake b/CMakeScripts/CreateJunction.cmake
+new file mode 100644
+index 0000000000000000000000000000000000000000..e76283c9175755404208d7c299a969e87f412c6e
+--- /dev/null
++++ b/CMakeScripts/CreateJunction.cmake
+@@ -0,0 +1,20 @@
++# SPDX-License-Identifier: GPL-2.0-or-later
++# -----------------------------------------------------------------------------
++# cmake -DLINK=<link> -DTARGET=<directory> -P CreateJunction.cmake
++#
++# Makes <link> a directory junction to <directory>, unless <link> exists.
++# Unlike a symbolic link, creating a junction needs no privilege on Windows.
++# -----------------------------------------------------------------------------
++
++if(EXISTS "${LINK}")
++    return()
++endif()
++get_filename_component(_parent "${LINK}" DIRECTORY)
++file(MAKE_DIRECTORY "${_parent}")
++file(TO_NATIVE_PATH "${LINK}" _link)
++file(TO_NATIVE_PATH "${TARGET}" _target)
++execute_process(COMMAND cmd /c mklink /J "${_link}" "${_target}"
++    OUTPUT_QUIET RESULT_VARIABLE _result)
++if(NOT _result EQUAL 0)
++    message(FATAL_ERROR "Could not create the junction ${_link} -> ${_target}")
++endif()
+diff --git a/CMakeScripts/LinkVcpkgPdbs.cmake b/CMakeScripts/LinkVcpkgPdbs.cmake
+new file mode 100644
+index 0000000000000000000000000000000000000000..0288d2db2a72952be0e18ccd1b7516518e4154ae
+--- /dev/null
++++ b/CMakeScripts/LinkVcpkgPdbs.cmake
+@@ -0,0 +1,24 @@
++# SPDX-License-Identifier: GPL-2.0-or-later
++# -----------------------------------------------------------------------------
++# cmake -DFROM=<vcpkg bin folder> -DTO=<executables' folder> -P LinkVcpkgPdbs.cmake
++#
++# Puts the PDBs of vcpkg's DLLs next to the copies of the DLLs in the build
++# tree, where the debugger looks for them: the path recorded in a DLL points
++# into vcpkg's build folders, which don't exist on other machines. Hard links
++# cost no space; across volumes the PDBs are copied.
++# -----------------------------------------------------------------------------
++
++file(GLOB _pdbs "${FROM}/*.pdb")
++foreach(_pdb IN LISTS _pdbs)
++    get_filename_component(_name "${_pdb}" NAME)
++    set(_target "${TO}/${_name}")
++    # A hard link has the source's time stamp, a copy a newer one.
++    if(EXISTS "${_target}" AND NOT "${_pdb}" IS_NEWER_THAN "${_target}")
++        continue()
++    endif()
++    file(REMOVE "${_target}")
++    file(CREATE_LINK "${_pdb}" "${_target}" RESULT _result)
++    if(NOT _result EQUAL 0)
++        file(COPY_FILE "${_pdb}" "${_target}")
++    endif()
++endforeach()
+diff --git a/CMakeScripts/VcpkgBuildTree.cmake b/CMakeScripts/VcpkgBuildTree.cmake
+new file mode 100644
+index 0000000000000000000000000000000000000000..dcb9b391f0a503a5a6795f2a1f1936350f4a7d5a
+--- /dev/null
++++ b/CMakeScripts/VcpkgBuildTree.cmake
+@@ -0,0 +1,60 @@
++# SPDX-License-Identifier: GPL-2.0-or-later
++# -----------------------------------------------------------------------------
++# Give the build tree of a vcpkg build on Windows the layout of an install
++# prefix (CMakeScripts/InstallVcpkg.cmake), so that the executables run and
++# debug from the build tree without any environment:
++#   bin/                    vcpkg's toolchain copies the DLLs that executables
++#                           load next to them (VCPKG_APPLOCAL_DEPS); this adds
++#                           GLib's helpers, which GLib looks for in the folder
++#                           of its DLL, and the PDBs of vcpkg's DLLs for the
++#                           debugger (LinkVcpkgPdbs.cmake)
++#   etc/fonts/              fontconfig's configuration, found relative to its
++#                           DLL
++#   share/glib-2.0/schemas/ the compiled GSettings schemas, found through
++#                           GLib's data directories, which on Windows include
++#                           <folder of the GLib DLL>/../share
++#   share/inkscape          a junction to the source tree's share/, found by
++#                           Inkscape relative to its executable
++#                           (get_inkscape_datadir())
++# bin/ is the runtime output directory; with a multi-configuration generator
++# it may name the configuration ($<CONFIG>/bin), so the tree is the parent of
++# the executables' folder.
++# -----------------------------------------------------------------------------
++
++set(_vcpkg_prefix "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
++set(_vcpkg_variant "${_vcpkg_prefix}$<$<CONFIG:Debug>:/debug>")
++set(_tree_bin "$<TARGET_FILE_DIR:inkscape>")
++set(_tree "${_tree_bin}/..")
++
++if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.26)
++    set(_copy_directory copy_directory_if_different)
++else()
++    set(_copy_directory copy_directory)
++endif()
++
++add_custom_target(vcpkg_build_tree
++    COMMAND "${CMAKE_COMMAND}" -E make_directory "${_tree_bin}"
++    # See InstallVcpkg.cmake for the variants of the helpers.
++    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
++            "${_vcpkg_variant}/tools/glib/gspawn-win64-helper.exe"
++            "${_vcpkg_variant}/tools/glib/gspawn-win64-helper-console.exe"
++            "${_vcpkg_prefix}/tools/glib/gdbus.exe"
++            "${_tree_bin}"
++    COMMAND "${CMAKE_COMMAND}" -E ${_copy_directory}
++            "${_vcpkg_prefix}/etc/fonts" "${_tree}/etc/fonts"
++    COMMAND "${CMAKE_COMMAND}" -E make_directory "${_tree}/share/glib-2.0/schemas"
++    COMMAND "${_vcpkg_prefix}/tools/glib/glib-compile-schemas.exe"
++            "--targetdir=${_tree}/share/glib-2.0/schemas"
++            "${_vcpkg_prefix}/share/glib-2.0/schemas"
++    COMMAND "${CMAKE_COMMAND}" "-DLINK=${_tree}/share/inkscape" "-DTARGET=${CMAKE_SOURCE_DIR}/share"
++            -P "${CMAKE_SOURCE_DIR}/CMakeScripts/CreateJunction.cmake"
++    COMMAND "${CMAKE_COMMAND}" "-DFROM=${_vcpkg_variant}/bin" "-DTO=${_tree_bin}"
++            -P "${CMAKE_SOURCE_DIR}/CMakeScripts/LinkVcpkgPdbs.cmake"
++    COMMENT "Setting up the runtime layout of the build tree"
++    VERBATIM)
++# Every executable links inkscape_base, so building any of them (F5 builds
++# only the startup project and what it depends on) sets up the tree.
++add_dependencies(inkscape_base vcpkg_build_tree)
++
++# F5 in the generated Visual Studio solution starts Inkscape.
++set_property(DIRECTORY "${CMAKE_SOURCE_DIR}" PROPERTY VS_STARTUP_PROJECT inkscape)

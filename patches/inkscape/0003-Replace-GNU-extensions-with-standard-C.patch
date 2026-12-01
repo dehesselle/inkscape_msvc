@@ -1,0 +1,319 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sat, 28 Nov 2026 22:07:18 +0100
+Subject: [PATCH] Replace GNU extensions with standard C++
+
+- Named variadic macro parameters (a...) and the comma-swallowing
+  ## a: use __VA_ARGS__. debug() is invoked with a format alone, so it
+  takes only "...".
+- C compound literals, which GCC and Clang accept in C++: the
+  GRAPHENE_*_INIT macros (use designated initializers, as
+  to_gtk(uint32_t) next to them does), (U_POINTL){...} and friends in
+  the EMF/WMF output, (std::vector<...>){} and an array literal in the
+  preferences dialog (std::to_array).
+- __PRETTY_FUNCTION__: use G_STRFUNC.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Patch-Block: source
+---
+ src/extension/internal/emf-print.cpp                 | 12 ++++++------
+ src/extension/internal/image-resolution.cpp          |  6 +++---
+ .../internal/pdfinput/poppler-transition-api.h       |  4 ++--
+ src/extension/internal/wmf-print.cpp                 | 12 ++++++------
+ src/io/file-export-cmd.cpp                           |  2 +-
+ src/object/sp-metadata.cpp                           |  6 +++---
+ src/object/sp-object.cpp                             |  6 +++---
+ src/object/sp-tref.cpp                               |  6 +++---
+ src/ui/dialog/inkscape-preferences.cpp               |  5 +++--
+ src/ui/snapshot-utils.h                              |  6 +++---
+ src/ui/widget/imagetoggler.cpp                       |  2 +-
+ src/util/font-collections.cpp                        |  4 ++--
+ 12 files changed, 36 insertions(+), 35 deletions(-)
+
+diff --git a/src/extension/internal/emf-print.cpp b/src/extension/internal/emf-print.cpp
+index 132f2a40958edd9907e48cd4a3315813a78b27eb..aac81055ee475888edd5c62a44f83cb9f9efa1da 100644
+--- a/src/extension/internal/emf-print.cpp
++++ b/src/extension/internal/emf-print.cpp
+@@ -1620,9 +1620,9 @@ bool PrintEmf::print_simple_shape(Geom::PathVector const &pathv, const Geom::Aff
+ 
+         if (polygon) {
+             if (rectangle) {
+-                U_RECTL rcl = rectl_set((U_POINTL) {
++                U_RECTL rcl = rectl_set(U_POINTL {
+                     lpPoints[0].x, lpPoints[0].y
+-                }, (U_POINTL) {
++                }, U_POINTL {
+                     lpPoints[2].x, lpPoints[2].y
+                 });
+                 rec = U_EMRRECTANGLE_set(rcl);
+@@ -1630,9 +1630,9 @@ bool PrintEmf::print_simple_shape(Geom::PathVector const &pathv, const Geom::Aff
+                 rec = U_EMRPOLYGON_set(U_RCL_DEF, nodes, lpPoints);
+             }
+         } else if (ellipse) {
+-            U_RECTL rcl = rectl_set((U_POINTL) {
++            U_RECTL rcl = rectl_set(U_POINTL {
+                 lpPoints[6].x, lpPoints[3].y
+-            }, (U_POINTL) {
++            }, U_POINTL {
+                 lpPoints[0].x, lpPoints[9].y
+             });
+             rec = U_EMRELLIPSE_set(rcl);
+@@ -2117,11 +2117,11 @@ unsigned int PrintEmf::text(Inkscape::Extension::Print * /*mod*/, char const *te
+     //    uint32_t *adx = dx_set(textheight,  U_FW_NORMAL, slen);  // dx is needed, this makes one up
+     char *rec2;
+     if (rtl > 0) {
+-        rec2 = emrtext_set((U_POINTL) {
++        rec2 = emrtext_set(U_POINTL {
+             xpos, ypos
+         }, ndx, 2, unicode_text, U_ETO_NONE, U_RCL_DEF, adx);
+     } else { // RTL text, U_TA_RTLREADING should be enough, but set this one too just in case
+-        rec2 = emrtext_set((U_POINTL) {
++        rec2 = emrtext_set(U_POINTL {
+             xpos, ypos
+         }, ndx, 2, unicode_text, U_ETO_RTLREADING, U_RCL_DEF, adx);
+     }
+diff --git a/src/extension/internal/image-resolution.cpp b/src/extension/internal/image-resolution.cpp
+index 7ad0c4fc74798cda32ec9e0f69b7d419b0f9a55d..b28f3345f1ef16955f6b43b13080cd90bd78e95c 100644
+--- a/src/extension/internal/image-resolution.cpp
++++ b/src/extension/internal/image-resolution.cpp
+@@ -38,13 +38,13 @@
+ #define noIMAGE_RESOLUTION_DEBUG
+ 
+ #ifdef IMAGE_RESOLUTION_DEBUG
+-# define debug(f, a...) { g_print("%s(%d) %s:", \
++# define debug(...) { g_print("%s(%d) %s:", \
+                                   __FILE__,__LINE__,__FUNCTION__); \
+-                          g_print(f, ## a); \
++                          g_print(__VA_ARGS__); \
+                           g_print("\n"); \
+                         }
+ #else
+-# define debug(f, a...) /* */
++# define debug(...) /* */
+ #endif
+ 
+ namespace Inkscape {
+diff --git a/src/extension/internal/pdfinput/poppler-transition-api.h b/src/extension/internal/pdfinput/poppler-transition-api.h
+index 22bc8d223d13c986e4c26458aa31dd76b08d8e80..061cbe7070e4d9f1c9832650f955ad4b214ee8cc 100644
+--- a/src/extension/internal/pdfinput/poppler-transition-api.h
++++ b/src/extension/internal/pdfinput/poppler-transition-api.h
+@@ -143,9 +143,9 @@
+ #endif
+ 
+ #if POPPLER_CHECK_VERSION(0, 83, 0)
+-#define _POPPLER_NEW_GLOBAL_PARAMS(args...) std::unique_ptr<GlobalParams>(new GlobalParams(args))
++#define _POPPLER_NEW_GLOBAL_PARAMS(...) std::unique_ptr<GlobalParams>(new GlobalParams(__VA_ARGS__))
+ #else
+-#define _POPPLER_NEW_GLOBAL_PARAMS(args...) new GlobalParams(args)
++#define _POPPLER_NEW_GLOBAL_PARAMS(...) new GlobalParams(__VA_ARGS__)
+ #endif
+ 
+ 
+diff --git a/src/extension/internal/wmf-print.cpp b/src/extension/internal/wmf-print.cpp
+index e12420d4cd6a38d1709f15e7ad2b6638fdd4eb6b..d8b4c606cc187871825b5b48c7ed31fe63ebac42 100644
+--- a/src/extension/internal/wmf-print.cpp
++++ b/src/extension/internal/wmf-print.cpp
+@@ -1045,9 +1045,9 @@ bool PrintWmf::print_simple_shape(Geom::PathVector const &pathv, const Geom::Aff
+ 
+         if (polygon) {
+             if (rectangle) {
+-                U_RECT16 rcl = U_RECT16_set((U_POINT16) {
++                U_RECT16 rcl = U_RECT16_set(U_POINT16 {
+                     lpPoints[0].x, lpPoints[0].y
+-                }, (U_POINT16) {
++                }, U_POINT16 {
+                     lpPoints[2].x, lpPoints[2].y
+                 });
+                 rec = U_WMRRECTANGLE_set(rcl);
+@@ -1055,9 +1055,9 @@ bool PrintWmf::print_simple_shape(Geom::PathVector const &pathv, const Geom::Aff
+                 rec = U_WMRPOLYGON_set(nodes, lpPoints);
+             }
+         } else if (ellipse) {
+-            U_RECT16 rcl = U_RECT16_set((U_POINT16) {
++            U_RECT16 rcl = U_RECT16_set(U_POINT16 {
+                 lpPoints[6].x, lpPoints[3].y
+-            }, (U_POINT16) {
++            }, U_POINT16 {
+                 lpPoints[0].x, lpPoints[9].y
+             });
+             rec = U_WMRELLIPSE_set(rcl);
+@@ -1513,12 +1513,12 @@ unsigned int PrintWmf::text(Inkscape::Extension::Print * /*mod*/, char const *te
+     //    MUCH better than the fallback hack below
+     //    uint32_t *adx = dx_set(textheight,  U_FW_NORMAL, slen);  // dx is needed, this makes one up
+     if (rtl > 0) {
+-        rec = U_WMREXTTEXTOUT_set((U_POINT16) {
++        rec = U_WMREXTTEXTOUT_set(U_POINT16 {
+             (int16_t) xpos, (int16_t) ypos
+         },
+         ndx, U_ETO_NONE, latin1_text, adx, U_RCL16_DEF);
+     } else { // RTL text, U_TA_RTLREADING should be enough, but set this one too just in case
+-        rec = U_WMREXTTEXTOUT_set((U_POINT16) {
++        rec = U_WMREXTTEXTOUT_set(U_POINT16 {
+             (int16_t) xpos, (int16_t) ypos
+         },
+         ndx, U_ETO_RTLREADING, latin1_text, adx, U_RCL16_DEF);
+diff --git a/src/io/file-export-cmd.cpp b/src/io/file-export-cmd.cpp
+index 82c261e506b769cb2b008af95cfdb148930428c1..695e4edafa04f8b0e780d7ab58836b25864a928e 100644
+--- a/src/io/file-export-cmd.cpp
++++ b/src/io/file-export-cmd.cpp
+@@ -948,7 +948,7 @@ int InkFileExportCmd::do_export_extension(SPDocument *doc, std::string const &fi
+             extension->save(doc, filename_out.c_str());
+         } catch (Inkscape::Extension::Output::save_failed const &) {
+ 
+-            std::cerr << __PRETTY_FUNCTION__ << ": Failed to save " << extension->get_id()
++            std::cerr << G_STRFUNC << ": Failed to save " << extension->get_id()
+                       << " to: " << filename_out << std::endl;
+             return 1;
+         }
+diff --git a/src/object/sp-metadata.cpp b/src/object/sp-metadata.cpp
+index 391f2dc777dd1d15d0721d0df424e4386d41cdbf..7c67b8e2bc5a1335b5b5a71ce62f092ae3178919 100644
+--- a/src/object/sp-metadata.cpp
++++ b/src/object/sp-metadata.cpp
+@@ -22,13 +22,13 @@
+ 
+ #define noDEBUG_METADATA
+ #ifdef DEBUG_METADATA
+-# define debug(f, a...) { g_print("%s(%d) %s:", \
++# define debug(...) { g_print("%s(%d) %s:", \
+                                   __FILE__,__LINE__,__FUNCTION__); \
+-                          g_print(f, ## a); \
++                          g_print(__VA_ARGS__); \
+                           g_print("\n"); \
+                         }
+ #else
+-# define debug(f, a...) /**/
++# define debug(...) /**/
+ #endif
+ 
+ /* Metadata base class */
+diff --git a/src/object/sp-object.cpp b/src/object/sp-object.cpp
+index 81c84a6809eb480a0b762f24dac38c708b0ef6c0..2049d425382e9215e7cf8a042e6ac2b7aa813e9b 100644
+--- a/src/object/sp-object.cpp
++++ b/src/object/sp-object.cpp
+@@ -57,13 +57,13 @@
+ #define noSP_OBJECT_DEBUG
+ 
+ #ifdef SP_OBJECT_DEBUG
+-# define debug(f, a...) { g_print("%s(%d) %s:", \
++# define debug(...) { g_print("%s(%d) %s:", \
+                                   __FILE__,__LINE__,__FUNCTION__); \
+-                          g_print(f, ## a); \
++                          g_print(__VA_ARGS__); \
+                           g_print("\n"); \
+                         }
+ #else
+-# define debug(f, a...) /* */
++# define debug(...) /* */
+ #endif
+ 
+ // Define to enable indented tracing of SPObject.
+diff --git a/src/object/sp-tref.cpp b/src/object/sp-tref.cpp
+index f09f163a232aa848967b7d48218ef2c983db6680..3bbe790ca6a6b1ec7cc0af85088fad34d0a637b3 100644
+--- a/src/object/sp-tref.cpp
++++ b/src/object/sp-tref.cpp
+@@ -33,13 +33,13 @@
+ 
+ //#define DEBUG_TREF
+ #ifdef DEBUG_TREF
+-# define debug(f, a...) { g_message("%s(%d) %s:", \
++# define debug(...) { g_message("%s(%d) %s:", \
+                                   __FILE__,__LINE__,__FUNCTION__); \
+-                          g_message(f, ## a); \
++                          g_message(__VA_ARGS__); \
+                           g_message("\n"); \
+                         }
+ #else
+-# define debug(f, a...) /**/
++# define debug(...) /**/
+ #endif
+ 
+ 
+diff --git a/src/ui/dialog/inkscape-preferences.cpp b/src/ui/dialog/inkscape-preferences.cpp
+index 197260f8f31cfbf8f44fa97eb44cd172021522f4..a8b8fb46da559cdb1009d82c3757babd2ea3be2d 100644
+--- a/src/ui/dialog/inkscape-preferences.cpp
++++ b/src/ui/dialog/inkscape-preferences.cpp
+@@ -20,6 +20,7 @@
+ # include "config.h"  // only include where actually required!
+ #endif
+ 
++#include <array>
+ #include <fstream>
+ #include <gio/gio.h>
+ #include <giomm/themedicon.h>
+@@ -2291,7 +2292,7 @@ void InkscapePreferences::initPageUI()
+         grid_modular.add_line(false, _("Margin Y:"), *margin_y, "", _("Top and bottom margins"), false);
+         grid_modular.add_line( false, _("Grid color:"), *color_major, "", _("Color used for grid blocks"), false);
+ 
+-        for (auto [spin, path] : (std::tuple<PrefSpinButton*, const char*>[]) {
++        for (auto [spin, path] : std::to_array<std::tuple<PrefSpinButton*, const char*>>({
+             {&_grids_xy_origin_x,  "/options/grids/xy/origin_x"},
+             {&_grids_xy_origin_y,  "/options/grids/xy/origin_y"},
+             {&_grids_xy_spacing_x, "/options/grids/xy/spacing_x"},
+@@ -2307,7 +2308,7 @@ void InkscapePreferences::initPageUI()
+             {gap_y,        "/options/grids/modular/gapy"},
+             {margin_x,     "/options/grids/modular/marginx"},
+             {margin_y,     "/options/grids/modular/marginy"},
+-        }) {
++        })) {
+             spin->init(path, -10'000.0, 10'000.0, 0.1, 1.0, 0.0, false, false);
+             spin->set_digits(5);
+             spin->set_width_chars(12);
+diff --git a/src/ui/snapshot-utils.h b/src/ui/snapshot-utils.h
+index 490cd46033679b2e6ac1e0615668605d748b2dcf..482d094db6d8f43276d05109a1826f4d44a1ab77 100644
+--- a/src/ui/snapshot-utils.h
++++ b/src/ui/snapshot-utils.h
+@@ -19,14 +19,14 @@ constexpr graphene_point_t to_gtk(Geom::Point const &point)
+ {
+     float const x = point.x();
+     float const y = point.y();
+-    return GRAPHENE_POINT_INIT(x, y);
++    return graphene_point_t{.x = x, .y = y};
+ }
+ 
+ constexpr graphene_point_t to_gtk(Geom::IntPoint const &point)
+ {
+     float const x = point.x();
+     float const y = point.y();
+-    return GRAPHENE_POINT_INIT(x, y);
++    return graphene_point_t{.x = x, .y = y};
+ }
+ 
+ template <typename T>
+@@ -36,7 +36,7 @@ constexpr graphene_rect_t to_gtk(Geom::GenericRect<T> const &rect)
+     float const y = rect.top();
+     float const w = rect.width();
+     float const h = rect.height();
+-    return GRAPHENE_RECT_INIT(x, y, w, h);
++    return graphene_rect_t{.origin = {.x = x, .y = y}, .size = {.width = w, .height = h}};
+ }
+ 
+ constexpr GdkRGBA to_gtk(uint32_t rgba)
+diff --git a/src/ui/widget/imagetoggler.cpp b/src/ui/widget/imagetoggler.cpp
+index c4a3892e8be2affa27c4f5558472428013373146..879ff083e2b6de79455d1c249bf135d5ba153490 100644
+--- a/src/ui/widget/imagetoggler.cpp
++++ b/src/ui/widget/imagetoggler.cpp
+@@ -75,7 +75,7 @@ void ImageToggler::snapshot_vfunc(Glib::RefPtr<Gtk::Snapshot> const &snapshot,
+ 
+     // Apply alpha to output of Gtk::CellRendererPixbuf, plus x offset to replicate prev behaviour.
+     snapshot->push_opacity(alpha);
+-    auto const point = GRAPHENE_POINT_INIT(-0.5f * property_xpad().get_value(), 0);
++    auto const point = graphene_point_t{.x = -0.5f * property_xpad().get_value(), .y = 0};
+     gtk_snapshot_translate(snapshot->gobj(), &point);
+     Gtk::CellRendererPixbuf::snapshot_vfunc(snapshot, widget, background_area, cell_area, flags);
+     snapshot->pop();
+diff --git a/src/util/font-collections.cpp b/src/util/font-collections.cpp
+index 91c190a7944718e45b84e7e0a65dcb089594cf8d..993eb941e71e12772457ad564e5e004e0408f065 100644
+--- a/src/util/font-collections.cpp
++++ b/src/util/font-collections.cpp
+@@ -60,9 +60,9 @@ void FontCollections::init()
+     std::vector<std::string> user_files = {};
+     std::vector<std::string> system_files = {};
+     Inkscape::IO::Resource::get_filenames_from_path(user_files, directory, allowed_user_ext,
+-                                                    (std::vector<const char *>){});
++                                                    std::vector<const char *>{});
+     Inkscape::IO::Resource::get_filenames_from_path(system_files, directory, allowed_system_ext,
+-                                                    (std::vector<const char *>){});
++                                                    std::vector<const char *>{});
+ 
+     // Step 3: Recursively read the contents of the files,
+     // and load the collections into the map.

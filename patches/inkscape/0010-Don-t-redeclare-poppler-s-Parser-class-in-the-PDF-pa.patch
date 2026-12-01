@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sun, 29 Nov 2026 18:20:27 +0100
+Subject: [PATCH] Don't redeclare poppler's Parser class in the PDF parser
+ header
+
+pdf-parser.h forward-declared Parser right after including Gfx.h, which
+declares it already. vcpkg's poppler declares Parser in a namespace of
+its own (poppler_private, with a using directive, to avoid a name clash
+with another library), so the forward declaration added a second,
+global Parser and every use of the name was ambiguous.
+
+Rely on the declaration in Gfx.h.
+
+Patch-Block: source
+---
+ src/extension/internal/pdfinput/pdf-parser.h | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/src/extension/internal/pdfinput/pdf-parser.h b/src/extension/internal/pdfinput/pdf-parser.h
+index 96e0ad5bbdf279065f5db9a7f09e5eb7b5bff338..958e4cf5ba77116e3c844400e186eb30483ac2a2 100644
+--- a/src/extension/internal/pdfinput/pdf-parser.h
++++ b/src/extension/internal/pdfinput/pdf-parser.h
+@@ -51,7 +51,6 @@ class Page;
+ class GooString;
+ class XRef;
+ class Stream;
+-class Parser;
+ class Dict;
+ class Function;
+ class OutputDev;

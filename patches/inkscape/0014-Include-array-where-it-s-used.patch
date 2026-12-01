@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sun, 29 Nov 2026 11:58:31 +0100
+Subject: [PATCH] Include <array> where it's used
+
+src/ui/widget/canvas/util.h and the Luv color space test use std::array
+without including <array>. libstdc++ pulls it in through other headers,
+MSVC's standard library doesn't.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Patch-Block: source
+---
+ src/ui/widget/canvas/util.h              | 1 +
+ testfiles/src/colors/spaces-luv-test.cpp | 2 ++
+ 2 files changed, 3 insertions(+)
+
+diff --git a/src/ui/widget/canvas/util.h b/src/ui/widget/canvas/util.h
+index 5a994c2979266a8aade1e99a7eb398f8adda266e..d7128559594e7c3e8c547744fdecb6efdb7e4f28 100644
+--- a/src/ui/widget/canvas/util.h
++++ b/src/ui/widget/canvas/util.h
+@@ -2,6 +2,7 @@
+ #ifndef INKSCAPE_UI_WIDGET_CANVAS_UTIL_H
+ #define INKSCAPE_UI_WIDGET_CANVAS_UTIL_H
+ 
++#include <array>
+ #include <cairomm/context.h>
+ #include <cairomm/refptr.h>
+ #include <cairomm/region.h>
+diff --git a/testfiles/src/colors/spaces-luv-test.cpp b/testfiles/src/colors/spaces-luv-test.cpp
+index 6f6299a7cf116a5fd72465ecde579e0779c4eb93..2e469c9536ea3869f027e0fb9f02a4262e2baacb 100644
+--- a/testfiles/src/colors/spaces-luv-test.cpp
++++ b/testfiles/src/colors/spaces-luv-test.cpp
+@@ -7,6 +7,8 @@
+  * Released under GNU GPL v2+, read the file 'COPYING' for more information.
+  */
+ 
++#include <array>
++
+ #include "colors/spaces/luv.h"
+ #include "spaces-testbase.h"
+ 

@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Sat, 28 Nov 2026 22:11:34 +0100
+Subject: [PATCH] Work around an internal compiler error of MSVC in the pencil
+ toolbar
+
+MSVC 19.44 crashes (C1001) when it instantiates the loop over the
+selection in the function template PencilToolbar::_flattenLPE. Move
+the loop into a function that takes the type test as a function
+pointer; the template only provides the test.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Patch-Block: source
+---
+ src/ui/toolbar/pencil-toolbar.cpp | 21 +++++++++++++++++----
+ 1 file changed, 17 insertions(+), 4 deletions(-)
+
+diff --git a/src/ui/toolbar/pencil-toolbar.cpp b/src/ui/toolbar/pencil-toolbar.cpp
+index f3953f32302e07b405db511ff697e2e1ba84a102..0bdc3c74287e5472fd998664d738bfa1386fab67 100644
+--- a/src/ui/toolbar/pencil-toolbar.cpp
++++ b/src/ui/toolbar/pencil-toolbar.cpp
+@@ -414,17 +414,20 @@ void PencilToolbar::simplify_lpe()
+     _flatten_simplify_btn.set_visible(simplify);
+ }
+ 
+-template <typename... T>
+-void PencilToolbar::_flattenLPE()
++namespace {
++
++// Flattens the path effects of the selected shapes that match. Not part of
++// the template _flattenLPE: MSVC 19.44 crashes (C1001) instantiating it there.
++void flatten_lpe(SPDesktop *desktop, bool (*matches)(LivePathEffect::Effect const *))
+ {
+-    for (auto const item : _desktop->getSelection()->items()) {
++    for (auto const item : desktop->getSelection()->items()) {
+         auto const shape = cast<SPShape>(item);
+         if (shape && shape->hasPathEffect()){
+             auto const lpelist = shape->getEffectList();
+             for (auto const i : lpelist) {
+                 if (auto const lpeobj = i->lpeobject) {
+                     auto const lpe = lpeobj->get_lpe();
+-                    if ((dynamic_cast<T const *>(lpe) || ...)) { // if lpe is any T
++                    if (matches(lpe)) {
+                         auto c = *shape->curveForEdit();
+                         lpe->doEffect(c);
+                         shape->setCurrentPathEffect(i);
+@@ -444,6 +447,16 @@ void PencilToolbar::_flattenLPE()
+     }
+ }
+ 
++} // namespace
++
++template <typename... T>
++void PencilToolbar::_flattenLPE()
++{
++    flatten_lpe(_desktop, [](LivePathEffect::Effect const *lpe) {
++        return (... || (dynamic_cast<T const *>(lpe) != nullptr)); // lpe is any T
++    });
++}
++
+ void PencilToolbar::tolerance_value_changed()
+ {
+     assert(_tool_is_pencil);
