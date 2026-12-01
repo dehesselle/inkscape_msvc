@@ -47,5 +47,4 @@ After the one-job rerun (`tests\run-inkscape-ctest.ps1 -Jobs 1 -CtestArguments -
 
 ## Not tested yet
 
-- `setup.cmd`'s interactive menu and prompts (SSH sessions aren't interactive; only `-Yes` is tested), choosing a GitHub release end to end, and the CI's release notes: there is no release yet. After the first release, check its notes and run `setup.cmd` in a desktop session on a fresh developer machine.
 - A full build of the dependencies from source on a developer machine with Visual Studio 2026: its compiler gets no binary cache hits from the build machines. The same routing passed with Visual Studio 2022 and on a build machine.

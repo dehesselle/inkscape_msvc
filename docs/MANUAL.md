@@ -110,6 +110,8 @@ git -C inkscape rebase --onto msvc <old msvc> <your branch>
 
 For a merge request to Inkscape, take your commits without the MSVC patches: `git rebase --onto origin/master msvc <your branch>` on a copy of the branch.
 
+Visual Studio's *Git Changes* lists the submodules that carry MSVC patches (such as `src\3rdparty\2geom`) as changed: each is checked out on its own branch `msvc`, while the superproject records upstream's commit. Leave them out of your commits; *Commit All* (like `git commit -a`) would commit them too. Changes inside a submodule are committed in the submodule.
+
 ## Building and debugging in Visual Studio
 
 ### Open Folder (CMake)
