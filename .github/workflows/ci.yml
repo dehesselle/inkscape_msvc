@@ -321,7 +321,7 @@ jobs:
             echo "- Features: $(jq -r '.features | if length == 0 then "none" else join(", ") end' info.json)"
             echo "- $(jq -r '.packages | length' info.json) packages (x64-windows, Debug and Release with PDBs)"
             echo
-            echo 'Set up: `.\setup.cmd -Version'"$version"'` in a clone of this repository (see docs/MANUAL.md).'
+            echo 'Set up: `.\setup.cmd -Version '"$version"'` in a clone of this repository (see docs/MANUAL.md).'
           } > notes.md
           cat notes.md
           gh release create "$GITHUB_REF_NAME" "dist/$NAME.7z" "dist/$NAME.7z.sha256" \
