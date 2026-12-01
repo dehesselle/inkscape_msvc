@@ -1,10 +1,10 @@
 # From-scratch build
 
-This document records a full build from scratch with only the repository's scripts: how long each step takes, how much disk it needs, and how reproducible the result is. Measured on 2026-11-30 at commit bfeaa7b (vcpkg baseline and Inkscape commit as in [milestones.md](milestones.md#pins)), on six fresh machines at the same time: three Exoscale `cpu.huge` and three Clouding `16x32`, each with 16 vCPUs, 32 GB of memory and a 200 GB disk, Windows Server 2025, empty binary cache.
+This document records a full build from scratch with only the repository's scripts: how long each step takes, how much disk it needs, and how reproducible the result is. Measured on 2026-11-30 at commit bfeaa7b (vcpkg baseline `9eec002df1` and Inkscape commit `8d4435f6cf`), on six fresh machines at the same time: three Exoscale `cpu.huge` and three Clouding `16x32`, each with 16 vCPUs, 32 GB of memory and a 200 GB disk, Windows Server 2025, empty binary cache.
 
 ## Steps
 
-Each machine ran the same chain, every step a script of this repository with its defaults, all optional features:
+Each machine ran the same chain, every step a script of this repository with its defaults, all optional features. The scripts had other names then: `bootstrap.ps1` is now `provision-build-machine.ps1`, `prepare-inkscape.ps1` is now `apply-patches.ps1`.
 
 1. `bootstrap.ps1 -AutologonPasswordFile <file>`, then a reboot
 2. `build-deps.ps1` (all 173 packages, debug and release)

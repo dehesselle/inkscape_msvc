@@ -51,7 +51,7 @@ jobs:
           if ($env:RELEASE -eq 'true' -and $env:GITHUB_REF_NAME -notmatch '^v\d{4}\.\d{2}\.\d{2}$') {
               throw "Release tags are vYYYY.MM.DD, not $env:GITHUB_REF_NAME."
           }
-          Add-Content $env:GITHUB_OUTPUT "hash=${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'triplets/**', 'scripts/build-deps.ps1', 'scripts/export-devlibs.ps1', 'scripts/lib/**', 'scripts/bootstrap.ps1') }}"
+          Add-Content $env:GITHUB_OUTPUT "hash=${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'triplets/**', 'scripts/build-deps.ps1', 'scripts/export-devlibs.ps1', 'scripts/lib/**', 'scripts/provision-build-machine.ps1', '.vsconfig') }}"
 
       # Devlibs of the same inputs from an earlier run on main. Releases are
       # always exported anew, named after the tag.
@@ -68,17 +68,13 @@ jobs:
           Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Used -or $_.Free } |
               Format-Table Name, @{ n = 'Free GB'; e = { [math]::Round($_.Free / 1GB, 1) } }, @{ n = 'Used GB'; e = { [math]::Round($_.Used / 1GB, 1) } }
 
-      - name: Bootstrap (pinned Build Tools, vcpkg)
+      # The scripts find the pinned Build Tools and set vcpkg's environment
+      # for their own process (scripts/lib/Vcpkg.ps1).
+      - name: Provision (pinned Build Tools, vcpkg)
         if: steps.devlibs-cache.outputs.cache-hit != 'true'
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\bootstrap.ps1 -NoIde -NoTestTools -SkipDefenderExclusions
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\provision-build-machine.ps1 -Yes -NoIde -NoTestTools -SkipDefenderExclusions
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # bootstrap.ps1 sets machine variables, which later steps don't see.
-          foreach ($name in 'VCPKG_ROOT', 'VCPKG_DEFAULT_BINARY_CACHE', 'VCPKG_BINARY_SOURCES', 'VCPKG_DISABLE_METRICS', 'VCPKG_VISUAL_STUDIO_PATH') {
-              $value = [Environment]::GetEnvironmentVariable($name, 'Machine')
-              Write-Host "$name=$value"
-              Add-Content $env:GITHUB_ENV "$name=$value"
-          }
 
       - name: Restore binary cache
         id: bin-restore
@@ -144,7 +140,7 @@ jobs:
         run: |
           $exportArgs = @('-OutputDir', 'out')
           if ($env:RELEASE -eq 'true') {
-              $exportArgs += @('-Name', ('inkscape-devlibs-msvc-x64-' + $env:GITHUB_REF_NAME.Substring(1).Replace('.', '')))
+              $exportArgs += @('-Name', ('inkscape-devlibs-msvc-x64-' + $env:GITHUB_REF_NAME.Substring(1)))
           }
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts\export-devlibs.ps1 @exportArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -210,11 +206,9 @@ jobs:
 
       - name: Install ccache
         run: |
-          $ProgressPreference = 'SilentlyContinue'
+          . .\scripts\lib\Download.ps1
           $name = "ccache-$env:CCACHE_VERSION-windows-x86_64"
-          $zip = "$env:RUNNER_TEMP\$name.zip"
-          Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/ccache/ccache/releases/download/v$env:CCACHE_VERSION/$name.zip" -OutFile $zip
-          if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne $env:CCACHE_SHA256) { throw "SHA256 mismatch for $name.zip" }
+          $zip = Get-VerifiedDownload "https://github.com/ccache/ccache/releases/download/v$env:CCACHE_VERSION/$name.zip" "$env:RUNNER_TEMP\$name.zip" $env:CCACHE_SHA256
           Expand-Archive $zip -DestinationPath C:\ci\tools
           $exe = "C:\ci\tools\$name\ccache.exe"
           & $exe --version | Select-Object -First 1

@@ -84,9 +84,12 @@ $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest is slow with a pr
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 $repo = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $repo 'scripts\lib\Native.ps1')
+. (Join-Path $repo 'scripts\lib\Download.ps1')
 . (Join-Path $repo 'scripts\lib\Presets.ps1')
+. (Join-Path $repo 'scripts\lib\Prompt.ps1')
 . (Join-Path $repo 'scripts\lib\Vcpkg.ps1')
 . (Join-Path $repo 'scripts\lib\VisualStudio.ps1')
+$InkAssumeYes = [bool]$Yes
 $VcpkgRoot = $InkVcpkgRoot
 if (-not $InkscapeDir) { $InkscapeDir = Join-Path $repo 'inkscape' }
 if (-not $DevlibsDir) { $DevlibsDir = Join-Path $repo 'devlibs' }
@@ -99,18 +102,6 @@ if ($Version) {
     if ($Version -notmatch '^\d{4}\.\d{2}\.\d{2}$') { throw "-Version takes a release version YYYY.MM.DD, not '$Version'." }
 }
 $baseline = Get-VcpkgBaseline $repo
-
-function Write-Step([string]$Message) { Write-Host ''; Write-Host "==> $Message" }
-function Test-Interactive { return [Environment]::UserInteractive -and -not [Console]::IsInputRedirected }
-
-# Ask a question; -Yes and an empty answer take the default.
-function Read-Answer([string]$Prompt, [string]$Default) {
-    if ($Yes) { return $Default }
-    if (-not (Test-Interactive)) { throw 'Not an interactive session: pass -Yes to take the defaults.' }
-    $answer = Read-Host "    $Prompt"
-    if (-not $answer) { return $Default }
-    return $answer.Trim()
-}
 
 # ---------------------------------------------------------------------------
 # 1. Prerequisites
@@ -149,19 +140,17 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
 
 $vsInstaller = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\setup.exe'
 $vsconfig = Join-Path $repo '.vsconfig'
+$vsComponents = Get-InkVsComponents $repo
 $vsInstances = @(Get-VisualStudioInstances)
 $vs = $null
 foreach ($instance in $vsInstances) {
-    $complete = (Test-VsWindowsSdk $instance) -and
-        -not @($InkVsComponents.Keys | Where-Object { -not (Test-VsComponent $instance $_) }).Count
-    if ($complete) { $vs = $instance; break }
+    if (-not @(Get-VsMissingComponents $instance $vsComponents).Count) { $vs = $instance; break }
 }
 if ($vs) {
     Add-Check ok "$($vs.displayName) $($vs.installationVersion): MSVC, C++ CMake tools, Windows SDK"
 } elseif ($vsInstances.Count) {
     $instance = $vsInstances[0]
-    $lacks = @($InkVsComponents.Keys | Where-Object { -not (Test-VsComponent $instance $_) } | ForEach-Object { $InkVsComponents[$_] })
-    if (-not (Test-VsWindowsSdk $instance)) { $lacks += 'Windows SDK' }
+    $lacks = @(Get-VsMissingComponents $instance $vsComponents)
     Add-Check missing "$($instance.displayName) $($instance.installationVersion) lacks: $($lacks -join ', ')" (
         "Add them with the Visual Studio Installer (it asks for administrator rights):`n" +
         "& `"$vsInstaller`" modify --installPath `"$($instance.installationPath)`" --config `"$vsconfig`"")
@@ -417,11 +406,8 @@ if ((Read-Answer 'Proceed? [Y/n]' 'y') -notmatch '^(y|yes)$') { Write-Host 'Noth
 
 if ($archiveUrl) {
     New-Item -ItemType Directory -Force $DevlibsDir | Out-Null
-    if (-not ((Test-Path $archive) -and (Get-FileHash $archive).Hash -eq $expectedHash)) {
-        Write-Step "Downloading $archiveUrl"
-        Invoke-WebRequest -UseBasicParsing -Uri $archiveUrl -OutFile "$archive.part"
-        Move-Item -Force "$archive.part" $archive
-    }
+    Write-Step "Devlibs archive $archive"
+    [void](Get-VerifiedDownload $archiveUrl $archive $expectedHash)
     Set-Content -Path "$archive.sha256" -Value "$expectedHash  $(Split-Path -Leaf $archive)" -Encoding Ascii
 }
 if ($unpack) {
@@ -487,7 +473,7 @@ if ($kind -eq 'source') {
 }
 
 Write-Host ''
-& (Join-Path $repo 'scripts\prepare-inkscape.ps1') -InkscapeDir $InkscapeDir
+& (Join-Path $repo 'scripts\apply-patches.ps1') -InkscapeDir $InkscapeDir
 
 Write-Step 'CMakeUserPresets.json'
 $presetArgs = @{ InkscapeDir = $InkscapeDir }

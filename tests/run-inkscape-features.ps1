@@ -14,7 +14,7 @@
                       cjk-cmap.pdf imports (poppler-data)
       raster          GraphicsMagick's Negate on an embedded red image gives
                       cyan; needs a window, so from session 0 (SSH) it runs
-                      through scripts\gui-smoke.ps1 in the interactive session
+                      through tests\gui-smoke.ps1 in the interactive session
       gtksourceview   GtkSourceView's DLL is in the prefix (its language
                       definitions and styles are resources in it)
       spelling        libspelling's DLL is in the prefix, and enchant from the
@@ -134,12 +134,12 @@ if ($Features -contains 'raster') {
     if (Test-Path $png) { Remove-Item $png }
     # The raster effects work on the selection of a window, so Inkscape runs
     # with one (--with-gui --batch-process). Session 0 (SSH) has no desktop:
-    # there it runs in the interactive session through scripts\gui-smoke.ps1.
+    # there it runs in the interactive session through tests\gui-smoke.ps1.
     $inkArgs = @($svg, '--with-gui', '--batch-process',
                  "--actions=select-by-id:image;org.inkscape.effect.bitmap.negate.noprefs;export-filename:$png;export-do")
     $log = Join-Path $OutDir 'raster-negate.log'
     if ((Get-Process -Id $PID).SessionId -eq 0) {
-        & (Join-Path $repo 'scripts\gui-smoke.ps1') -Exe (Join-Path $Prefix 'bin\inkscape.exe') -Arguments $inkArgs `
+        & (Join-Path $repo 'tests\gui-smoke.ps1') -Exe (Join-Path $Prefix 'bin\inkscape.exe') -Arguments $inkArgs `
             -WaitSeconds 20 -ExitSeconds 60 *> $log
     } else {
         Invoke-Program $inkscape $inkArgs $log $TimeoutSeconds | Out-Null

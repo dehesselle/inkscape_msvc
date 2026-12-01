@@ -4,8 +4,11 @@
 
 .DESCRIPTION
     Runs vcpkg in manifest mode for the given triplet and manifest features,
-    with the vcpkg in C:\ink-vcpkg (scripts\bootstrap.ps1); the overlay
-    triplet refuses to build anywhere else. The full vcpkg output goes to
+    with the vcpkg in C:\ink-vcpkg (scripts\provision-build-machine.ps1); the
+    overlay triplet refuses to build anywhere else. vcpkg gets its
+    environment for this process (scripts\lib\Vcpkg.ps1,
+    Enter-InkscapeBuildEnvironment): the binary cache C:\ink-vcpkg\archives
+    and, on build machines, the pinned Build Tools. The full vcpkg output goes to
     <LogDir>\vcpkg-install.log. If a port fails,
     its build logs are copied from vcpkg's buildtrees to <LogDir>\buildtrees.
 
@@ -27,7 +30,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+. (Join-Path $repo 'scripts\lib\Native.ps1')
 . (Join-Path $repo 'scripts\lib\Vcpkg.ps1')
+. (Join-Path $repo 'scripts\lib\VisualStudio.ps1')
 $VcpkgRoot = $InkVcpkgRoot
 if (-not $InstallRoot) { $InstallRoot = Join-Path $repo 'vcpkg_installed' }
 if (-not $LogDir) { $LogDir = Join-Path $repo ('logs\deps-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
@@ -36,7 +41,10 @@ New-Item -ItemType Directory -Force $LogDir | Out-Null
 $Features = Resolve-Features $repo $Features
 
 $vcpkg = Join-Path $VcpkgRoot 'vcpkg.exe'
-if (-not (Test-Path $vcpkg)) { throw "vcpkg not found at $vcpkg; run scripts\bootstrap.ps1 first." }
+if (-not (Test-Path $vcpkg)) { throw "vcpkg not found at $vcpkg; run scripts\provision-build-machine.ps1 first." }
+Enter-InkscapeBuildEnvironment
+Write-Host "binary cache: $env:VCPKG_BINARY_SOURCES"
+if ($env:VCPKG_VISUAL_STUDIO_PATH) { Write-Host "Visual Studio: $env:VCPKG_VISUAL_STUDIO_PATH" }
 
 $vcpkgArgs = @('install', "--triplet=$Triplet", "--host-triplet=$Triplet",
                "--x-manifest-root=$repo", "--x-install-root=$InstallRoot", '--clean-after-build')
@@ -45,7 +53,6 @@ foreach ($f in $Features) { $vcpkgArgs += "--x-feature=$f" }
 $log = Join-Path $LogDir 'vcpkg-install.log'
 Write-Host "log: $log"
 $started = Get-Date
-. (Join-Path $repo 'scripts\lib\Native.ps1')
 $exitCode = Invoke-Logged $log $vcpkg $vcpkgArgs
 $elapsed = (Get-Date) - $started
 

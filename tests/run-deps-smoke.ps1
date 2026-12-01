@@ -57,7 +57,7 @@ foreach ($t in $expectedDebugTools) {
 # path, which fontconfig resolves against FONTCONFIG_PATH, not the file.
 $env:FONTCONFIG_PATH = Join-Path $InstallRoot "$Triplet\etc\fonts"
 
-# Programs that open windows; they run through scripts\gui-smoke.ps1.
+# Programs that open windows; they run through tests\gui-smoke.ps1.
 $guiPrograms = @('smoke_gtkmm.exe')
 
 $pkgconf = Join-Path $tools 'pkgconf\pkgconf.exe'
@@ -84,7 +84,7 @@ foreach ($cfg in $Configurations) {
                 Environment = @('GTK_SMOKE_SECONDS=12', "FONTCONFIG_PATH=$env:FONTCONFIG_PATH")
                 Screenshot = (Join-Path $build "$($exe.BaseName)-screenshot.png")
             }
-            & (Join-Path $repo 'scripts\gui-smoke.ps1') @gui
+            & (Join-Path $repo 'tests\gui-smoke.ps1') @gui
             $code = $LASTEXITCODE
         } else {
             # Run through cmd with redirection to a file: piped through

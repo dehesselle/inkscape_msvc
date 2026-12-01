@@ -9,14 +9,14 @@
     - command line (inkscape.com): --version, and the PNG export of the large
       SVG at 96 dpi (open plus render);
     - GUI (tests\inkscape-bench\bench-gui.ps1 in the interactive session,
-      through scripts\gui-smoke.ps1): startup to the start screen, opening the
+      through tests\gui-smoke.ps1): startup to the start screen, opening the
       SVG to the first complete render, and zoom and scroll steps.
     The large SVG comes from tests\inkscape-bench\make-large-svg.ps1 (3000
     paths of 6 to 15 Bezier segments with gradients, 30 blurred groups, 20
     clipped groups). Reports the median of the runs per build, and writes
     results.json and results.md to -LogDir.
 
-    The GUI part needs the autologon desktop session (scripts\gui-smoke.ps1).
+    The GUI part needs the autologon desktop session (tests\gui-smoke.ps1).
     Each GUI step ends when Inkscape goes idle (see bench-gui.ps1), measured
     in steps of 0.1 s.
 
@@ -68,7 +68,7 @@ foreach ($p in $Prefix) {
             $json = Join-Path $LogDir "$label-gui-$r.json"
             Remove-Item $json -ErrorAction SilentlyContinue
             $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-            & (Join-Path $repo 'scripts\gui-smoke.ps1') -Exe $ps -WaitSeconds 2 -ExitSeconds 3600 `
+            & (Join-Path $repo 'tests\gui-smoke.ps1') -Exe $ps -WaitSeconds 2 -ExitSeconds 3600 `
                 -Screenshot (Join-Path $LogDir "$label-gui-$r.png") `
                 -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'tests\inkscape-bench\bench-gui.ps1'),
                              '-Exe', $exe, '-Svg', $svg, '-OutFile', $json) | Out-Null

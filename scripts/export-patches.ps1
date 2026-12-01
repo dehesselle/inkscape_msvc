@@ -1,11 +1,13 @@
 <#
 .SYNOPSIS
-    Export the MSVC patch series from an Inkscape working copy into
+    Export the MSVC patch series from an Inkscape checkout into
     patches\inkscape (maintainer tool).
 
 .DESCRIPTION
-    The working copy has commits on top of the pinned Inkscape commit in the
-    superproject and, where needed, in submodules. This script writes
+    The checkout (by default inkscape\ of this clone, the one setup.ps1 and
+    scripts\apply-patches.ps1 make) has commits on top of the pinned
+    Inkscape commit in the superproject and, where needed, in submodules.
+    This script writes
     - <base>..HEAD of the superproject to patches\inkscape\*.patch
     - <recorded commit>..HEAD of each submodule, nested ones included, to
       patches\inkscape\<submodule path>\*.patch
@@ -14,7 +16,7 @@
     in the submodule's series.
 
 .EXAMPLE
-    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\export-patches.ps1 -InkscapeDir work\inkscape
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\export-patches.ps1
 #>
 [CmdletBinding()]
 param(
@@ -24,7 +26,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-if (-not $InkscapeDir) { $InkscapeDir = Join-Path $repo 'work\inkscape' }
+if (-not $InkscapeDir) { $InkscapeDir = Join-Path $repo 'inkscape' }
 if (-not $Commit) { $Commit = (Get-Content -Raw (Join-Path $repo 'inkscape.commit')).Trim() }
 $patchRoot = Join-Path $repo 'patches\inkscape'
 

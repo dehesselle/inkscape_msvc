@@ -54,11 +54,13 @@ $installedFeatures = Get-InstalledFeatures $repo $InstallRoot
 $missing = @($Features | Where-Object { $installedFeatures -notcontains $_ })
 if ($missing.Count -gt 0) { throw "Feature(s) $($missing -join ', ') not installed; run scripts\build-deps.ps1 with them." }
 if (-not $Name) {
-    $Name = 'inkscape-devlibs-msvc-x64-' + $(if ($Features.Count -eq 0) { 'core-' } else { '' }) + (Get-Date -Format 'yyyyMMdd')
+    $Name = 'inkscape-devlibs-msvc-x64-' + $(if ($Features.Count -eq 0) { 'core-' } else { '' }) + (Get-Date -Format 'yyyy.MM.dd')
 }
 
-# The compiler vcpkg builds with (lib\VisualStudio.ps1 picks the same installation).
+# The compiler vcpkg builds with: on build machines the pinned Build Tools
+# (lib\VisualStudio.ps1 picks the same installation as vcpkg).
 . (Join-Path $repo 'scripts\lib\VisualStudio.ps1')
+Enter-InkscapeBuildEnvironment
 Enter-InkscapeVsDevShell
 $compilerVersion = $env:VCToolsVersion
 if (-not $compilerVersion -or -not $compilerVersion.StartsWith('14.4')) {

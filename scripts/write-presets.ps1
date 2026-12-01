@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Write CMakeUserPresets.json into an Inkscape checkout from
-    presets\CMakeUserPresets.json.in.
+    cmake\CMakeUserPresets.json.in.
 
 .DESCRIPTION
     The template refers to the dependencies and to this repository by
@@ -9,7 +9,7 @@
     checkout, and $env{VCPKG_ROOT} is unreliable because Visual Studio's
     developer environment points it at the copy of vcpkg bundled with Visual
     Studio. So the file is generated, and regenerated whenever the template
-    changes. CMakeUserPresets.json is untracked (scripts\prepare-inkscape.ps1
+    changes. CMakeUserPresets.json is untracked (scripts\apply-patches.ps1
     adds it to .git\info\exclude).
 
     The dependencies come from one of two places:
@@ -122,7 +122,7 @@ if ($Devlibs) {
         '@MANIFEST_MODE@' = 'ON'
         '@MANIFEST_DIR@'  = ConvertTo-CMakePath $repo
         '@INSTALLED_DIR@' = ConvertTo-CMakePath $InstallRoot
-        '@ENVIRONMENT@'   = '        "VCPKG_BINARY_SOURCES": ' + (ConvertTo-Json -Compress -InputObject "clear;files,$InkVcpkgBinaryCache,readwrite")
+        '@ENVIRONMENT@'   = '        "VCPKG_BINARY_SOURCES": ' + (ConvertTo-Json -Compress -InputObject $InkVcpkgBinarySources)
     }
     $Features = Resolve-Features $repo $Features
 }
@@ -155,7 +155,7 @@ $values['@VENDOR@'] = @(
     '    }'
 ) -join "`n"
 
-$content = Get-Content -Raw (Join-Path $repo 'presets\CMakeUserPresets.json.in')
+$content = Get-Content -Raw (Join-Path $repo 'cmake\CMakeUserPresets.json.in')
 foreach ($o in $options.Keys) {
     if ($content.Contains("""$o""")) { throw "Option $o is set by a feature and in the presets template; remove it from the template." }
 }

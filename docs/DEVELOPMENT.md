@@ -4,37 +4,39 @@ This document covers how this repository is worked on: provisioning a Windows bu
 
 ## Build machine
 
-All builds run on a throwaway Windows machine provisioned by [scripts/bootstrap.ps1](../scripts/bootstrap.ps1). It installs software and changes machine-wide settings (below), so don't run it on a workstation; developers use `setup.ps1` ([MANUAL.md](MANUAL.md)). Run it elevated:
+All builds run on a throwaway Windows machine provisioned by [scripts/provision-build-machine.ps1](../scripts/provision-build-machine.ps1). It installs software and changes machine-wide settings (below), so don't run it on a workstation; developers use `setup.ps1` ([MANUAL.md](MANUAL.md)). Run it elevated:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\bootstrap.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\provision-build-machine.ps1 [-Yes]
 ```
 
-It installs:
+It checks the machine first and changes nothing until it has listed every change it would make and you have confirmed them; `-Yes` confirms in advance, as SSH sessions and the CI need. It installs:
 
-- **Visual Studio 2022 Build Tools 17.14.45** (MSVC 14.44) from Microsoft's fixed-version bootstrapper. This is the compiler for vcpkg and all our builds. It is pinned because vcpkg's binary cache keys include a hash of the compiler binary, and devlibs must always come from the same toolset. With the *C++ Clang Compiler for Windows* (clang-cl 19.1.5), which only the `libspelling` port uses (see [ports/README.md](../ports/README.md)).
-- **Visual Studio 2022 Community** as the IDE, following its release channel (Microsoft offers no fixed-version Community bootstrapper), with the same components. `-NoIde` skips it. An installation that lacks a component of the list (one added later) gets it through the Visual Studio Installer's `modify`, which keeps its version.
+- **Visual Studio 2022 Build Tools** at the version that `$InkBuildTools` in [scripts/lib/VisualStudio.ps1](../scripts/lib/VisualStudio.ps1) pins (17.14.45, MSVC 14.44), from Microsoft's fixed-version bootstrapper. This is the compiler for vcpkg and all our builds. It is pinned because vcpkg's binary cache keys include a hash of the compiler binary, and devlibs must always come from the same toolset.
+- **Visual Studio 2022 Community** as the IDE, following its release channel (Microsoft offers no fixed-version Community bootstrapper). `-NoIde` skips it.
+- Both with their product's C++ workload, the components of [.vsconfig](../.vsconfig) (the list that developers' Visual Studio is checked against too) and the *C++ Clang Compiler for Windows* (clang-cl 19.1.5), which only the `libspelling` port uses (see [ports/README.md](../ports/README.md)). An installation that lacks a component (one added later) gets it through the Visual Studio Installer's `modify`, which keeps its version.
 - Git, Python and 7-Zip at pinned versions. Inkscape's build runs Python scripts: with the `python` feature, the dependencies' Python (set in the presets), otherwise the one CMake's FindPython3 finds.
 - ImageMagick (portable, in `C:\Program Files\ImageMagick`, with `convert.exe` added) for Inkscape's CLI and rendering tests. It is not on PATH, because Windows has a `convert.exe` of its own.
 - Debugging Tools for Windows (in `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64`) from the Windows SDK installer. Building the dependencies needs their `srcsrv\srctool.exe`, which lists the source files of a PDB ([DESIGN.md](DESIGN.md), *Dependency sources*); `cdb.exe` gets stack traces of crashes over SSH, e.g. `cdb -g -G -c "g; kn 30; q" program.exe`.
-- vcpkg in `C:\ink-vcpkg`, checked out at the baseline from [vcpkg-configuration.json](../vcpkg-configuration.json). vcpkg keeps its downloads (sources and tools, among them its private MSYS2) in its default folder `C:\ink-vcpkg\downloads`, as on developer machines and in the CI.
+- vcpkg in `C:\ink-vcpkg`, checked out at the baseline from [vcpkg-configuration.json](../vcpkg-configuration.json), made the same way as by `setup.ps1 -FromSource` (`Update-VcpkgClone` in [scripts/lib/Vcpkg.ps1](../scripts/lib/Vcpkg.ps1)): cloned into the folder (also when it holds the binary cache already), with the vcpkg tool that the baseline pins and its telemetry off. vcpkg keeps its downloads (sources and tools, among them its private MSYS2) in its default folder `C:\ink-vcpkg\downloads`, as on developer machines and in the CI.
 
-It sets these machine environment variables:
+It also enables long paths, sets Git's system `core.longpaths`, creates `C:\work` and the binary cache folder `C:\ink-vcpkg\archives`, and adds Defender exclusions for `C:\work` and `C:\ink-vcpkg` (unless `-SkipDefenderExclusions`). `-NoTestTools` skips ImageMagick, which only the tests need (the CI's devlibs job uses it). With `-AutologonPasswordFile <file>` it configures autologon, so GUI programs can be started in an interactive desktop session for screenshots. A second run reports `Changes: none`.
+
+It sets no environment variables and adds nothing to `PATH` for vcpkg. Each script gives its own process vcpkg's environment (`Enter-InkscapeBuildEnvironment` in [scripts/lib/Vcpkg.ps1](../scripts/lib/Vcpkg.ps1)):
 
 | Variable | Value |
 | --- | --- |
 | `VCPKG_ROOT` | `C:\ink-vcpkg` |
-| `VCPKG_DEFAULT_BINARY_CACHE` | `C:\ink-vcpkg\archives` |
-| `VCPKG_BINARY_SOURCES` | `clear;files,C:\ink-vcpkg\archives,readwrite` |
-| `VCPKG_VISUAL_STUDIO_PATH` | the Build Tools installation (or a Visual Studio of the same version, see below), so vcpkg ignores the newer Community toolset |
+| `VCPKG_BINARY_SOURCES` | `clear;files,C:\ink-vcpkg\archives,readwrite`, as in the presets of a build from source, so a configure from source finds what `build-deps.ps1` built |
+| `VCPKG_VISUAL_STUDIO_PATH` | when the pinned Build Tools are installed: their installation (or a Visual Studio of the same version, see below), so vcpkg ignores a newer Visual Studio; one that is set already stays |
 
-The binary cache is the folder that the presets give builds from source, so a configure from source finds what `build-deps.ps1` built, on build machines and in the CI alike. The vcpkg clone is made the same way as by `setup.ps1 -FromSource` (`Update-VcpkgClone` in [scripts/lib/Vcpkg.ps1](../scripts/lib/Vcpkg.ps1)): cloned into the folder (also when it holds the binary cache already), checked out at the baseline, with the vcpkg tool that the baseline pins and its telemetry off. It also enables long paths and adds Defender exclusions for the build folders. `-NoTestTools` skips ImageMagick, which only the tests need (the CI's devlibs job uses it). With `-AutologonPasswordFile <file>` it configures autologon, so GUI programs can be started in an interactive desktop session for screenshots. A second run reports `Changes: none`.
+The scripts that run vcpkg or the compiler find the same installation through `Find-VisualStudio` in [scripts/lib/VisualStudio.ps1](../scripts/lib/VisualStudio.ps1), and `Enter-InkscapeVsDevShell` enters its developer environment; Visual Studio's developer environment sets `VCPKG_ROOT` to its bundled copy of vcpkg, so it keeps ours. To run vcpkg by hand on a build machine, do the same in the shell: dot-source `scripts\lib\Native.ps1`, `Vcpkg.ps1` and `VisualStudio.ps1`, run `Enter-InkscapeBuildEnvironment`, and call `C:\ink-vcpkg\vcpkg.exe`.
 
 The compiler hash in vcpkg's cache keys depends on the compiler binary, not its install path: a box with the same Build Tools version gets cache hits from another box's cache.
 
-When Community installs at exactly the Build Tools version, vcpkg would fail with "Unable to find a valid Visual Studio instance": it drops instances whose version equals another one's, regardless of their path, and keeps the first one vswhere lists, Community. `bootstrap.ps1` detects this: it checks that the two compilers are the same binary and then sets `VCPKG_VISUAL_STUDIO_PATH` to the instance vcpkg keeps, which gives the same compiler and the same cache hits. Once Community has updated, a bootstrap run sets the variable back to the Build Tools.
+When Community installs at exactly the Build Tools version, vcpkg would fail with "Unable to find a valid Visual Studio instance": it drops instances whose version equals another one's, regardless of their path, and keeps the first one vswhere lists, Community. The lookup detects this: it checks that the two compilers are the same binary and then names the instance vcpkg keeps, which gives the same compiler and the same cache hits.
 
-Visual Studio's developer environment sets `VCPKG_ROOT` to the copy of vcpkg bundled with Visual Studio. [scripts/lib/VisualStudio.ps1](../scripts/lib/VisualStudio.ps1) (`Enter-InkscapeVsDevShell`) enters the developer environment of `VCPKG_VISUAL_STUDIO_PATH` and keeps our `VCPKG_ROOT`. The scripts share their helpers through [scripts/lib](../scripts/lib): Visual Studio lookup, native commands, features, the vcpkg root, and the choice recorded in the presets.
+The scripts share their helpers through [scripts/lib](../scripts/lib): Visual Studio lookup and the pinned compiler (`VisualStudio.ps1`), the vcpkg clone, environment and dependency sources (`Vcpkg.ps1`), native commands (`Native.ps1`), downloads with a checksum (`Download.ps1`), steps and questions (`Prompt.ps1`), features (`Features.ps1`), and the choice recorded in the presets (`Presets.ps1`).
 
 ## Building the dependencies
 
@@ -74,20 +76,22 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-deps-smoke.ps1
 
 The MSVC fixes for Inkscape are `git format-patch` series in [patches/inkscape](../patches/inkscape): `*.patch` for the superproject, `<submodule path>/*.patch` for submodules, with the full path for nested ones such as `share/extensions/other/inkman` (see [DESIGN.md](DESIGN.md) for how they are applied).
 
-Prepare a checkout (clone if needed, apply the series, branch `msvc`) and configure or build it:
+Apply the series to a checkout (clone if needed, branch `msvc`) and configure or build it:
 
 ```powershell
-scripts\prepare-inkscape.ps1 -InkscapeDir C:\work\inkscape
+scripts\apply-patches.ps1 -InkscapeDir C:\work\inkscape
 scripts\build-inkscape.ps1 -InkscapeDir C:\work\inkscape -Preset msvc-relwithdebinfo [-Build [-KeepGoing]] [-Install] [-Fresh] [-Devlibs <dir> | -FromSource] [-CMakeArguments <arg>,...]
 ```
 
-[scripts/build-inkscape.ps1](../scripts/build-inkscape.ps1) enters the MSVC developer environment, regenerates `CMakeUserPresets.json` ([scripts/write-presets.ps1](../scripts/write-presets.ps1)) and runs `cmake --preset`; with `-Build` also `cmake --build` (`-KeepGoing`: Ninja continues after errors, to collect all compile errors in one run; `-Configuration Debug` for `msvc-vs`), and with `-Install` also `cmake --install` into `build\<preset>\inkscape` (`msvc-vs`: `build\msvc-vs\inkscape-<configuration>`). The install prefix is self-contained: the dependency DLLs, GLib's helpers, compiled GSettings schemas and fontconfig's `etc\fonts` come from vcpkg (see [DESIGN.md](DESIGN.md)). The build tree has the same layout and runs as it is: `build\<preset>\bin\inkscape.exe`, for `msvc-vs` `build\msvc-vs\<configuration>\bin\inkscape.exe`. Logs go to `logs\inkscape-<preset>\` (or `-LogDir`). Presets: `msvc-debug` and `msvc-relwithdebinfo` (Ninja), `msvc-vs` (Visual Studio solution with Debug and RelWithDebInfo; on build machines it uses the pinned Build Tools through `CMAKE_GENERATOR_INSTANCE`). `-Devlibs` builds against an unpacked devlibs archive, `-FromSource` against `vcpkg_installed\` (built by vcpkg on the first configure); without either, the checkout keeps the choice its `CMakeUserPresets.json` records (from `setup.ps1` or an earlier run), and a new checkout builds from source. `-CMakeArguments` appends arguments to `cmake --preset`, such as cache variables; pass it with `&` from PowerShell, since `powershell -File` can't pass a list.
+[scripts/apply-patches.ps1](../scripts/apply-patches.ps1) defaults to `inkscape\` in this clone, as `setup.ps1` does. [scripts/build-inkscape.ps1](../scripts/build-inkscape.ps1) enters the MSVC developer environment (on build machines of the pinned Build Tools), regenerates `CMakeUserPresets.json` ([scripts/write-presets.ps1](../scripts/write-presets.ps1)) and runs `cmake --preset`; with `-Build` also `cmake --build` (`-KeepGoing`: Ninja continues after errors, to collect all compile errors in one run; `-Configuration Debug` for `msvc-vs`), and with `-Install` also `cmake --install` into `build\<preset>\inkscape` (`msvc-vs`: `build\msvc-vs\inkscape-<configuration>`). The install prefix is self-contained: the dependency DLLs, GLib's helpers, compiled GSettings schemas and fontconfig's `etc\fonts` come from vcpkg (see [DESIGN.md](DESIGN.md)). The build tree has the same layout and runs as it is: `build\<preset>\bin\inkscape.exe`, for `msvc-vs` `build\msvc-vs\<configuration>\bin\inkscape.exe`. Logs go to `logs\inkscape-<preset>\` (or `-LogDir`). Presets: `msvc-debug` and `msvc-relwithdebinfo` (Ninja), `msvc-vs` (Visual Studio solution with Debug and RelWithDebInfo; on build machines it uses the pinned Build Tools through `CMAKE_GENERATOR_INSTANCE`). `-Devlibs` builds against an unpacked devlibs archive, `-FromSource` against `vcpkg_installed\` (built by vcpkg on the first configure); without either, the checkout keeps the choice its `CMakeUserPresets.json` records (from `setup.ps1` or an earlier run), and a new checkout builds from source. `-CMakeArguments` appends arguments to `cmake --preset`, such as cache variables; pass it with `&` from PowerShell, since `powershell -File` can't pass a list.
 
-To change a patch, edit the maintainer working copy `work\inkscape` (gitignored), on branch `msvc` in the superproject and in each submodule you change:
+To change a patch, edit the Inkscape checkout that setup makes, `inkscape\` in this clone (gitignored; on a machine without Visual Studio, `scripts\apply-patches.ps1` makes it alone), on branch `msvc` in the superproject and in each submodule you change:
 
-1. Commit changes in the superproject and in submodules separately. Never `git commit -a` in the superproject: it stages the changed submodule pointers.
-2. Run `scripts\export-patches.ps1` (defaults to `work\inkscape`). It rewrites `patches\inkscape` and refuses superproject commits that change submodule pointers.
-3. Commit this repository and run `prepare-inkscape.ps1` on the build machine.
+1. Commit changes in the superproject and in submodules separately. Never `git commit -a` in the superproject: it stages the changed submodule pointers. To change an existing patch, amend its commit (`git rebase -i`).
+2. Run `scripts\export-patches.ps1` (defaults to `inkscape\`). It rewrites `patches\inkscape` and refuses superproject commits that change submodule pointers.
+3. Commit this repository, and run setup or `apply-patches.ps1` on the build machine.
+
+Running setup or `apply-patches.ps1` again in your own checkout applies the exported series: same tree, other commit ids (the series' fixed committer), so `msvc` moves to them without touching a file. Commits on `msvc` that aren't exported yet stop it instead; export them first, or move them to a branch of your own.
 
 ## Packaging Inkscape
 
@@ -129,14 +133,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\check-footprint.ps1 -S
 
 ## GUI programs
 
-Programs started over SSH run in session 0, which has no desktop: windows they open aren't visible. (GTK also crashed there at startup; the `gtk` overlay port fixes that, so Inkscape's command line works over SSH.) [scripts/gui-smoke.ps1](../scripts/gui-smoke.ps1) runs a program in the interactive session of the autologon user through a scheduled task, saves a screenshot after `-WaitSeconds`, and reports the program's output and exit code:
+Programs started over SSH run in session 0, which has no desktop: windows they open aren't visible. (GTK also crashed there at startup; the `gtk` overlay port fixes that, so Inkscape's command line works over SSH.) [tests/gui-smoke.ps1](../tests/gui-smoke.ps1) runs a program in the interactive session of the autologon user through a scheduled task, saves a screenshot after `-WaitSeconds`, and reports the program's output and exit code:
 
 ```powershell
-scripts\gui-smoke.ps1 -Exe build\deps-smoke\Release\smoke_gtkmm.exe `
+tests\gui-smoke.ps1 -Exe build\deps-smoke\Release\smoke_gtkmm.exe `
     -Environment GTK_SMOKE_SECONDS=15 -Screenshot C:\work\logs\gtkmm.png
 ```
 
-Pass the environment explicitly: the scheduled task does not inherit the caller's. The desktop must be the active console session; an RDP connection takes it over. `tests\run-deps-smoke.ps1` runs its GUI programs this way.
+Pass the environment explicitly: the scheduled task does not inherit the caller's. The desktop must be the active console session; an RDP connection takes it over. `tests\run-deps-smoke.ps1`, `run-inkscape-features.ps1` and `run-inkscape-benchmark.ps1` run their GUI programs this way.
 
 ## Changing the dependencies
 
@@ -155,35 +159,39 @@ Devlibs built before the change don't fit the new patch series if it needs the c
 
 ## Bumping the pins
 
-Each bump is a deliberate step (DESIGN principle 8) and is recorded in [milestones.md](milestones.md#pins).
+Each bump is a deliberate step (DESIGN principle 8). The files named below hold the current values; record each bump (date, from, to, why) in the [bump log](milestones.md#bump-log).
 
 ### vcpkg baseline
 
 1. Put the new vcpkg commit into `baseline` in [vcpkg-configuration.json](../vcpkg-configuration.json).
 2. Compare each patched copy of an upstream port with the upstream port at the new baseline: take over upstream's changes, or drop the overlay where upstream now has the fix. Update the baseline in its description.
-3. On a build machine, sync and run `bootstrap.ps1` again: it fetches and checks out `C:\ink-vcpkg` at the new baseline, and bootstraps the vcpkg tool version that the baseline pins.
+3. On a build machine, sync and run `provision-build-machine.ps1` again: it fetches and checks out `C:\ink-vcpkg` at the new baseline, and bootstraps the vcpkg tool version that the baseline pins.
 4. `build-deps.ps1`. Every package rebuilds, because vcpkg's own scripts are part of every ABI: about 1.5 hours on 16 vCPUs ([from-scratch-build.md](from-scratch-build.md)). Versions that changed can need port or patch changes.
 5. Test as after any change to the dependencies (above), and compare the ctest failures with the known ones ([milestones.md](milestones.md#open-items)).
-6. Record the baseline and the vcpkg tool version in the pins, and release new devlibs.
+6. Record the bump, with the vcpkg tool version the baseline pins, in the bump log, and release new devlibs.
 
 ### Inkscape commit
 
-The pinned commit is in [inkscape.commit](../inkscape.commit). The nightly patch check ([OPERATIONS.md](OPERATIONS.md#nightly-patch-check)) fails once the series no longer applies to upstream master; that is the signal to bump. The patch series must apply to the pinned commit, so move the series in the maintainer working copy `work\inkscape`:
+The pinned commit is in [inkscape.commit](../inkscape.commit). The nightly patch check ([OPERATIONS.md](OPERATIONS.md#nightly-patch-check)) fails once the series no longer applies to upstream master; that is the signal to bump. The patch series must apply to the pinned commit, so move the series in the Inkscape checkout `inkscape\` (see [Inkscape and its patch series](#inkscape-and-its-patch-series)):
 
 1. Fetch upstream, and rebase branch `msvc` of the superproject onto the new commit: `git rebase --onto <new> <old> msvc`, with `<old>` from `inkscape.commit`. Resolve conflicts patch by patch.
 2. For each submodule with a series (`patches\inkscape\<submodule path>`), the new commit may record another submodule commit. Rebase the submodule's branch `msvc` from the commit the old superproject commit records onto the one the new commit records (`git ls-tree <commit> <submodule path>` shows it); nested submodules the same way, against their parent's recorded commits.
 3. Write the new commit into `inkscape.commit` and run `scripts\export-patches.ps1`.
-4. On a build machine, `prepare-inkscape.ps1`, then `build-inkscape.ps1 -Build -KeepGoing` for both Ninja presets to collect every new MSVC error in one run. Fix them as new commits in `work\inkscape`, export again, and repeat until both build.
+4. On a build machine, `apply-patches.ps1`, then `build-inkscape.ps1 -Build -KeepGoing` for both Ninja presets to collect every new MSVC error in one run. Fix them as new commits in `inkscape\`, export again, and repeat until both build.
 5. Run the smoke test, the feature checks and ctest, and triage new failures.
-6. Record the commit in the pins. The devlibs stay valid unless the new commit needs newer or additional dependencies (check upstream's CMake for changed minimum versions); then change the dependencies first.
+6. Record the bump in the bump log. The devlibs stay valid unless the new commit needs newer or additional dependencies (check upstream's CMake for changed minimum versions); then change the dependencies first.
 
 ### Compiler
 
-The compiler is the fixed-version Visual Studio 2022 Build Tools that `bootstrap.ps1` installs (version, bootstrapper URL and SHA-256 at its top). Another compiler binary changes every ABI, so the whole binary cache misses and everything rebuilds, locally and in the CI. The devlibs stay on Visual Studio 2022 (v143, DESIGN principle 7); within it, bump only to fix a compiler bug or to follow a vcpkg baseline that requires a newer toolset.
+The compiler is the fixed-version Visual Studio 2022 Build Tools that `provision-build-machine.ps1` installs: version, version range (the build number vswhere reports), bootstrapper URL and SHA-256 in `$InkBuildTools` of [scripts/lib/VisualStudio.ps1](../scripts/lib/VisualStudio.ps1), where the scripts also look the Build Tools up. Another compiler binary changes every ABI, so the whole binary cache misses and everything rebuilds, locally and in the CI. The devlibs stay on Visual Studio 2022 (v143, DESIGN principle 7); within it, bump only to fix a compiler bug or to follow a vcpkg baseline that requires a newer toolset.
 
 ### GitHub Actions
 
 The workflows in [.github/workflows](../.github/workflows) reference each action by the full commit of a release, with the release in a comment: `uses: actions/checkout@<commit> # v7.0.1`. To bump one, read the release notes of the versions in between, take the commit of the new release tag (`git ls-remote --tags https://github.com/<owner>/<action>.git`), and change every workflow that uses the action.
+
+### Tools of the build machines
+
+Git, Python, 7-Zip, ImageMagick and the Debugging Tools for Windows are pinned at the top of [scripts/provision-build-machine.ps1](../scripts/provision-build-machine.ps1), ccache in the CI's workflow. Their versions don't reach the dependencies' ABIs.
 
 ## Build machines and CI
 

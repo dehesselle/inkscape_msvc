@@ -27,4 +27,4 @@ Setup checks the prerequisites, asks which prebuilt dependencies to use, and lis
 - [docs/OPERATIONS.md](docs/OPERATIONS.md): build machines, the CI with its caches, and devlibs releases.
 - [docs/from-scratch-build.md](docs/from-scratch-build.md): time, disk and reproducibility of a full build from scratch.
 - [docs/relocatable-sources.md](docs/relocatable-sources.md): investigation of debugging into the dependencies' sources without the fixed vcpkg root.
-- [docs/milestones.md](docs/milestones.md): milestone plan and log with the pinned vcpkg baseline and Inkscape commit.
+- [docs/milestones.md](docs/milestones.md): milestone plan and log, and the log of the bumps of the pinned versions.

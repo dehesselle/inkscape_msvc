@@ -12,8 +12,10 @@
     them.
 
     The clone itself is managed by Update-VcpkgClone (setup.ps1 for builds
-    from source, scripts\bootstrap.ps1 on build machines). Dot-source
-    Native.ps1 first.
+    from source, scripts\provision-build-machine.ps1 on build machines).
+    Enter-InkscapeBuildEnvironment gives a script's own process the
+    environment for vcpkg. Dot-source Native.ps1 first, and
+    VisualStudio.ps1 for Enter-InkscapeBuildEnvironment.
 #>
 
 $InkVcpkgRoot = 'C:\ink-vcpkg'
@@ -26,11 +28,28 @@ $InkVcpkgUrl = 'https://github.com/microsoft/vcpkg.git'
 # a writable team feed would get our packages. vcpkg's .gitignore covers
 # the folder.
 $InkVcpkgBinaryCache = Join-Path $InkVcpkgRoot 'archives'
+$InkVcpkgBinarySources = "clear;files,$InkVcpkgBinaryCache,readwrite"
 
 # The files that decide which dependencies a checkout of this repository
 # needs; devlibs fit a checkout whose files equal those of the commit they
 # were built from.
 $InkDependencyInputs = @('vcpkg.json', 'vcpkg-configuration.json', 'ports')
+
+# The environment of vcpkg for the current process (no machine-wide
+# variables): our root, our binary cache as the only binary source (as in
+# the presets of a build from source), and on build machines the pinned
+# Build Tools as vcpkg's compiler (Get-BuildToolsVsPath; vcpkg would take
+# the newest Visual Studio). A VCPKG_VISUAL_STUDIO_PATH that is already set
+# stays. vcpkg's telemetry is off through vcpkg.disable-metrics in the
+# clone (Update-VcpkgClone).
+function Enter-InkscapeBuildEnvironment {
+    $env:VCPKG_ROOT = $InkVcpkgRoot
+    $env:VCPKG_BINARY_SOURCES = $InkVcpkgBinarySources
+    if (-not $env:VCPKG_VISUAL_STUDIO_PATH) {
+        $buildTools = Get-BuildToolsVsPath
+        if ($buildTools) { $env:VCPKG_VISUAL_STUDIO_PATH = $buildTools }
+    }
+}
 
 # Unpack the pdb-sources.tar.xz of every package in a triplet folder of an
 # installed tree (for example <devlibs>\installed\x64-windows) into

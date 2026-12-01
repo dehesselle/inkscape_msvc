@@ -25,8 +25,8 @@ cd inkscape_msvc
     Select [1-2, Enter = 1]:
 
 ==> Setup will
-    download inkscape-devlibs-msvc-x64-20261201.7z (411 MB) -> C:\src\inkscape_msvc\devlibs
-    check and unpack the devlibs (about 2.5 GB) -> C:\src\inkscape_msvc\devlibs\inkscape-devlibs-msvc-x64-20261201
+    download inkscape-devlibs-msvc-x64-2026.12.01.7z (411 MB) -> C:\src\inkscape_msvc\devlibs
+    check and unpack the devlibs (about 2.5 GB) -> C:\src\inkscape_msvc\devlibs\inkscape-devlibs-msvc-x64-2026.12.01
     unpack the dependencies' sources (about 420 MB, for the debugger) -> C:\ink-vcpkg\buildtrees
     clone Inkscape (about 2 GB) -> C:\src\inkscape_msvc\inkscape, with the MSVC patches on branch msvc
     write CMakeUserPresets.json and .vs\launch.vs.json in C:\src\inkscape_msvc\inkscape
@@ -102,7 +102,7 @@ With devlibs you get the features they were built with (`devlibs.json` lists the
 
 After `git pull` in this repository, run `.\setup.cmd` again. It moves the checkout to the new patch series and only rewrites files that changed, so builds stay incremental. It proposes the devlibs release that matches the pulled repository, or keeps building from source if you chose that before.
 
-Work on a branch of your own, based on branch `msvc`. Setup moves only `msvc` then, keeps your branch checked out, and prints the command that moves your branch onto the new series:
+Work on a branch of your own, based on branch `msvc`. Setup moves only `msvc` then, keeps your branch checked out, and prints the command that moves your branch onto the new series. Commits made directly on `msvc` would be lost when it moves, so setup stops instead and asks you to put them on a branch of your own.
 
 ```powershell
 git -C inkscape rebase --onto msvc <old msvc> <your branch>

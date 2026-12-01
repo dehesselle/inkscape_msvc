@@ -3,13 +3,16 @@
     Configure and optionally build Inkscape with one of the MSVC presets.
 
 .DESCRIPTION
-    Enters the MSVC developer environment (scripts\lib\VisualStudio.ps1), writes
+    Gives this process vcpkg's environment (scripts\lib\Vcpkg.ps1; on build
+    machines the pinned Build Tools), enters the MSVC developer environment
+    (scripts\lib\VisualStudio.ps1), writes
     CMakeUserPresets.json (scripts\write-presets.ps1), and runs
     "cmake --preset <Preset>", with -Build "cmake --build", and with
     -Install "cmake --install". The output goes to <LogDir>\configure.log,
     <LogDir>\build.log and <LogDir>\install.log.
 
-    The Inkscape checkout must be prepared with scripts\prepare-inkscape.ps1.
+    The Inkscape checkout must have the patch series (setup.ps1 or
+    scripts\apply-patches.ps1).
 
 .PARAMETER Preset
     msvc-debug, msvc-relwithdebinfo (Ninja) or msvc-vs (Visual Studio
@@ -71,8 +74,10 @@ $InkscapeDir = (Resolve-Path $InkscapeDir).Path
 if (-not $LogDir) { $LogDir = Join-Path $repo ('logs\inkscape-' + $Preset) }
 New-Item -ItemType Directory -Force $LogDir | Out-Null
 
-. (Join-Path $repo 'scripts\lib\VisualStudio.ps1')
 . (Join-Path $repo 'scripts\lib\Native.ps1')
+. (Join-Path $repo 'scripts\lib\Vcpkg.ps1')
+. (Join-Path $repo 'scripts\lib\VisualStudio.ps1')
+Enter-InkscapeBuildEnvironment
 Enter-InkscapeVsDevShell
 $presetArgs = @{ InkscapeDir = $InkscapeDir }
 if ($Devlibs) { $presetArgs.Devlibs = $Devlibs }
@@ -84,7 +89,7 @@ Push-Location $InkscapeDir
 try {
     $configureArgs = @('--preset', $Preset)
     if ($Fresh) { $configureArgs += '--fresh' }
-    # Build with the pinned Build Tools when bootstrap.ps1 set them up.
+    # Build with the pinned Build Tools on build machines.
     if ($Preset -eq 'msvc-vs' -and $env:VCPKG_VISUAL_STUDIO_PATH) {
         $configureArgs += "-DCMAKE_GENERATOR_INSTANCE=$($env:VCPKG_VISUAL_STUDIO_PATH.Replace('\', '/'))"
     }

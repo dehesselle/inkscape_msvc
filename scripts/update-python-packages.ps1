@@ -26,24 +26,17 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$ProgressPreference = 'SilentlyContinue'
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $repo = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+. (Join-Path $repo 'scripts\lib\Download.ps1')
 if (-not $PortDir) { $PortDir = Join-Path $repo 'ports\inkscape-python' }
 $version = (Get-Content -Raw (Join-Path $PortDir 'vcpkg.json') | ConvertFrom-Json).version
 $files = Join-Path $WorkDir 'files'
 New-Item -ItemType Directory -Force $files | Out-Null
 
-function Get-Download([string]$Url, [string]$Path) {
-    if (-not (Test-Path $Path)) {
-        Invoke-WebRequest -UseBasicParsing $Url -OutFile "$Path.part"
-        Move-Item "$Path.part" $Path
-    }
-}
-
-# The NuGet package, unpacked (Expand-Archive wants a .zip extension).
+# The NuGet package, unpacked (Expand-Archive wants a .zip extension). Its
+# hash comes from the download itself: NuGet lists none.
 $nupkg = Join-Path $files "python.$version.nupkg"
-Get-Download "https://api.nuget.org/v3-flatcontainer/python/$version/python.$version.nupkg" $nupkg
+[void](Get-VerifiedDownload "https://api.nuget.org/v3-flatcontainer/python/$version/python.$version.nupkg" $nupkg)
 $nugetSha512 = (Get-FileHash -Algorithm SHA512 $nupkg).Hash.ToLower()
 $pythonDir = Join-Path $WorkDir "python-$version"
 if (-not (Test-Path $pythonDir)) {
@@ -66,11 +59,10 @@ function Resolve-Requirements([string]$Requirements) {
         $url = $item.download_info.url
         $file = [Uri]::UnescapeDataString(($url -split '/')[-1])
         $path = Join-Path $files $file
-        Get-Download $url $path
+        # Checked against the SHA-256 that PyPI lists.
         $sha256 = $item.download_info.archive_info.hashes.sha256
-        if ($sha256 -and (Get-FileHash -Algorithm SHA256 $path).Hash.ToLower() -ne $sha256) {
-            throw "$file does not match the SHA-256 that PyPI lists."
-        }
+        if (-not $sha256) { throw "PyPI lists no SHA-256 for $file." }
+        [void](Get-VerifiedDownload $url $path $sha256)
         $result += [pscustomobject]@{
             Name = $item.metadata.name
             Version = $item.metadata.version

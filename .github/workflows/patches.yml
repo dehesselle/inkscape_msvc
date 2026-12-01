@@ -11,7 +11,7 @@ on:
     paths:
       - 'patches/**'
       - 'inkscape.commit'
-      - 'scripts/prepare-inkscape.ps1'
+      - 'scripts/apply-patches.ps1'
       - 'scripts/lib/Native.ps1'
       - '.github/workflows/patches.yml'
   workflow_dispatch:
@@ -48,7 +48,7 @@ jobs:
       - name: Apply the patch series to master
         id: apply
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\prepare-inkscape.ps1 -InkscapeDir $env:INKSCAPE_DIR -Commit ${{ steps.master.outputs.commit }}
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\apply-patches.ps1 -InkscapeDir $env:INKSCAPE_DIR -Commit ${{ steps.master.outputs.commit }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Summary

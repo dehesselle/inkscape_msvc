@@ -47,7 +47,7 @@ Enter-InkscapeVsDevShell
 
 # The CLI and rendering tests are bash scripts that use POSIX tools (bash,
 # rm, sed, grep, file) and ImageMagick (compare, identify, convert, magick).
-# Git for Windows brings the POSIX tools; bootstrap.ps1 installs ImageMagick.
+# Git for Windows brings the POSIX tools; provision-build-machine.ps1 installs ImageMagick.
 # Only for this run: they shadow Windows tools of the same name.
 if (-not $PosixToolsDir -and (Test-Path 'C:\Program Files\Git\usr\bin\bash.exe')) {
     $PosixToolsDir = 'C:\Program Files\Git\usr\bin'

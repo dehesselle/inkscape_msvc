@@ -6,7 +6,7 @@
 .DESCRIPTION
     Programs started over SSH run in session 0, which has no visible desktop.
     This script starts the program through a scheduled task in the session of
-    the logged-on user (bootstrap.ps1 -AutologonPasswordFile sets up
+    the logged-on user (provision-build-machine.ps1 -AutologonPasswordFile sets up
     autologon), waits -WaitSeconds, saves a screenshot of the whole desktop,
     then waits up to -ExitSeconds for the program to exit on its own and kills
     it otherwise.
@@ -17,7 +17,7 @@
     `tscon <id> /dest:console` (as Administrator, from that session).
 
 .EXAMPLE
-    scripts\gui-smoke.ps1 -Exe build\deps-smoke\Release\smoke_gtkmm.exe `
+    tests\gui-smoke.ps1 -Exe build\deps-smoke\Release\smoke_gtkmm.exe `
         -Environment GTK_SMOKE_SECONDS=15 -Screenshot C:\work\logs\gtkmm.png
 
 .OUTPUTS

@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     GUI timings of one Inkscape build, for tests\run-inkscape-benchmark.ps1.
-    Runs in the interactive desktop session (through scripts\gui-smoke.ps1).
+    Runs in the interactive desktop session (through tests\gui-smoke.ps1).
 
 .DESCRIPTION
     A step ends when Inkscape is idle: its CPU time (all threads, so the
