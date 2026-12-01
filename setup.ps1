@@ -147,7 +147,7 @@ foreach ($instance in $vsInstances) {
     if (-not @(Get-VsMissingComponents $instance $vsComponents).Count) { $vs = $instance; break }
 }
 if ($vs) {
-    Add-Check ok "$($vs.displayName) $($vs.installationVersion): MSVC, C++ CMake tools, Windows SDK"
+    Add-Check ok "$($vs.displayName) $($vs.installationVersion): Desktop development with C++, C++ CMake tools, Windows SDK"
 } elseif ($vsInstances.Count) {
     $instance = $vsInstances[0]
     $lacks = @(Get-VsMissingComponents $instance $vsComponents)

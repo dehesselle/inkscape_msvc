@@ -14,7 +14,9 @@
 
     The components Visual Studio needs are those of the repository's
     .vsconfig (Get-InkVsComponents): setup.ps1 checks them, and the
-    provisioning installs them.
+    provisioning installs them. Its workload, "Desktop development with
+    C++", is what the IDE needs: with only the components, Visual Studio
+    doesn't load a CMake folder.
 #>
 
 $InkVsVersionRange = '[17.0,19.0)'
@@ -37,6 +39,7 @@ $InkBuildTools = [pscustomobject]@{
 # names of the components in messages.
 $InkVsClangComponent = 'Microsoft.VisualStudio.Component.VC.Llvm.Clang'
 $InkVsComponentNames = @{
+    'Microsoft.VisualStudio.Workload.NativeDesktop'     = 'Desktop development with C++'
     'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' = 'MSVC C++ x64 build tools'
     'Microsoft.VisualStudio.Component.VC.CMake.Project' = 'C++ CMake tools for Windows'
     'Microsoft.VisualStudio.Component.VC.Llvm.Clang'    = 'C++ Clang Compiler for Windows'

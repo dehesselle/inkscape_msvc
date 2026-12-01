@@ -93,7 +93,8 @@ $CdbExe                 = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\
 $CommunityUrl           = 'https://aka.ms/vs/17/release/vs_community.exe'
 # The workload of each product, the components of .vsconfig (what developers
 # need too), and the C++ Clang compiler, which the libspelling port needs.
-$VsComponents           = @(Get-InkVsComponents $repo) + $InkVsClangComponent
+# .vsconfig's workload is Community's; the Build Tools have their own.
+$VsComponents           = @(Get-InkVsComponents $repo | Where-Object { $_ -notlike 'Microsoft.VisualStudio.Workload.*' }) + $InkVsClangComponent
 $BuildToolsRequired     = @('Microsoft.VisualStudio.Workload.VCTools') + $VsComponents
 $CommunityRequired      = @('Microsoft.VisualStudio.Workload.NativeDesktop') + $VsComponents
 
