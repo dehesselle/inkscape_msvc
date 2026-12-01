@@ -15,7 +15,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 13 insertions(+)
 
 diff --git a/include/libuemf/uemf.h b/include/libuemf/uemf.h
-index da514e29831610bbecb648621be59818ddf19559..99057c51278ca8a0dd40162e249b3eff73bab587 100644
+index da514e29831610bbecb648621be59818ddf19559..36bdbbdb26828a4297111295a656d6e0ce0f3c50 100644
 --- a/include/libuemf/uemf.h
 +++ b/include/libuemf/uemf.h
 @@ -597,7 +597,11 @@ typedef struct {
@@ -23,7 +23,7 @@ index da514e29831610bbecb648621be59818ddf19559..99057c51278ca8a0dd40162e249b3eff
    *PU_RGBQUAD;                              //!< WMF manual 2.2.2.20
  
 +#ifdef __cplusplus  // compound literals are C only
-+#define U_RCL_DEF U_RECTL{0,0,-1,-1}  //!< Use this when no bounds are needed. 
++#define U_RCL_DEF U_RECTL{0,0,-1,-1}  //!< Use this when no bounds are needed.
 +#else
  #define U_RCL_DEF (U_RECTL){0,0,-1,-1}  //!< Use this when no bounds are needed. 
 +#endif
@@ -45,7 +45,7 @@ index da514e29831610bbecb648621be59818ddf19559..99057c51278ca8a0dd40162e249b3eff
  /**
    \brief For U_EMREXTCREATEFONTINDIRECTW elfw field
 diff --git a/include/libuemf/uwmf.h b/include/libuemf/uwmf.h
-index 529232ca90d43cafc147bde86f9900fbd91e5adf..d072c16f3d837a28e31a42c72b7e4cbe975c4c96 100644
+index 529232ca90d43cafc147bde86f9900fbd91e5adf..925a154c8870c4f9f82090664668cbfd5d5a44a4 100644
 --- a/include/libuemf/uwmf.h
 +++ b/include/libuemf/uwmf.h
 @@ -844,7 +844,11 @@ typedef struct {
@@ -53,7 +53,7 @@ index 529232ca90d43cafc147bde86f9900fbd91e5adf..d072c16f3d837a28e31a42c72b7e4cbe
  } U_RECT16;
  
 +#ifdef __cplusplus  // compound literals are C only
-+#define U_RCL16_DEF U_RECT16{0,0,-1,-1}  //!< Use this when no bounds are needed. 
++#define U_RCL16_DEF U_RECT16{0,0,-1,-1}  //!< Use this when no bounds are needed.
 +#else
  #define U_RCL16_DEF (U_RECT16){0,0,-1,-1}  //!< Use this when no bounds are needed. 
 +#endif
