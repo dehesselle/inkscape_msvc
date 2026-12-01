@@ -6,7 +6,7 @@ This document lists the known test failures of the MSVC build, the limitations a
 
 ### Known ctest failures
 
-After the one-job rerun (`tests\run-inkscape-ctest.ps1 -Jobs 1 -CtestArguments --rerun-failed`), the same 15 checks fail in RelWithDebInfo and Debug, with all features. None of them is an MSVC defect in Inkscape's code.
+After the one-job rerun (`tests\run-inkscape-ctest.ps1 -Jobs 1 -CtestArguments --rerun-failed`), the same 15 checks fail in RelWithDebInfo and Debug, with all features. None of them is an MSVC defect in Inkscape's code. Every one of the 109 gtest programs runs its tests (517 in all).
 
 | Check | Cause |
 | --- | --- |
@@ -15,10 +15,6 @@ After the one-job rerun (`tests\run-inkscape-ctest.ps1 -Jobs 1 -CtestArguments -
 | `test_split-path` | Its Windows-only part never compiled upstream (patch `Tests: Fix the UNC path check of split-path-test` fixes the compile) and disagrees with the implementation. |
 | `test_lpe` | The gears LPE: `Gear::spawn()` takes a chained gear's number of teeth as `floor()` of a value that the test file puts exactly on whole numbers, so the C runtime's last bits decide (MSVC gives 13.999999999999998 and 2.9999999999999987, among others). A tolerance in the `floor()` fixes `path2623` but breaks `path2583`: the reference data encodes glibc's rounding. Upstream could move the test's gears off whole tooth counts. |
 | `cli_pdfinput-XObj_layer_check` | The PDF has optional content groups that its page doesn't map, and Inkscape names their layers `OC1`, `OC2`, ... in the iteration order of poppler's `std::unordered_map<Ref, ...>` (`pdf-parser.cpp`). libstdc++ and MSVC's STL iterate differently, and the reference has libstdc++'s order. Upstream could number the groups in the order of the catalog's `/OCGs`. |
-
-### Unit tests that run nothing
-
-41 of the 108 unit-test programs register no test: the 41 `add_unit_test` programs (`colors-*`, `libnrtype-*`, `path-*`, `css-syntactic-decomposition-test`, `mod360-test`, `svg-length-test`, `svg-stringstream-test`, `treeify-test`, `util-units-test`, `version-test`). gtest prints "This test program does NOT link in any test case", exits 0, and ctest counts them as passed. With MSVC, googletest builds `gmock_main` from its own copy of gtest, so `gmock_main.dll` exports a complete gtest: the programs register their tests in `gtest.dll`, while `main()` in `gmock_main.dll` runs its own, empty registry. vcpkg's `gtest_main.dll` uses `gtest.dll` instead. Being fixed in [M20](milestones.md); the ctest failures above may grow once these programs run.
 
 ### Flaky tests
 
@@ -43,6 +39,7 @@ After the one-job rerun (`tests\run-inkscape-ctest.ps1 -Jobs 1 -CtestArguments -
 
 ## Builds
 
+- **Setup on a machine with only the Build Tools** (a build machine provisioned with `-NoIde`) reports that they lack *Desktop development with C++* and prints an installer command with `.vsconfig`, which can't add it: that workload exists only in the Visual Studio products, the Build Tools have their own. Build machines take `apply-patches.ps1` and `build-inkscape.ps1 -Devlibs` instead ([DEVELOPMENT.md](DEVELOPMENT.md#inkscape-and-its-patch-series)); setup is for developers with the IDE.
 - **A configure from source failed twice without a reproducible cause:** once in Visual Studio (pkg-config found no libxslt, though `pkgconf` worked on its own) and once with `build-inkscape.ps1` in a fresh build folder (no pkg-config module found). The second log had no "Running vcpkg install", although the cache had the toolchain's entries, as if the toolchain's include guard (`VCPKG_TOOLCHAIN`) had been set. The next configure passed both times.
 
 ## Not tested yet

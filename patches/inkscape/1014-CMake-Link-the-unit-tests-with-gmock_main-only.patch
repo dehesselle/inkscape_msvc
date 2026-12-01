@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ren=C3=A9=20de=20Hesselle?= <dehesselle@web.de>
+Date: Tue, 1 Dec 2026 19:45:42 +0100
+Subject: [PATCH] CMake: Link the unit tests with gmock_main only
+
+With MSVC, googletest builds gmock and gmock_main each with a copy of
+gtest of their own (googlemock/CMakeLists.txt), and their DLLs export
+it. The add_unit_test programs linked gtest, gmock and gmock_main:
+they registered their tests in gtest.dll, while main() in
+gmock_main.dll ran its own, empty registry. All 42 programs printed
+"This test program does NOT link in any test case" and passed without
+testing anything. Linking gtest_main instead of gmock_main didn't
+help: such a program still ran no test.
+
+Link gmock_main alone, so that the tests, gmock and main() share one
+copy of gtest. Elsewhere gmock_main brings gmock and gtest through
+its link interface, as with CMake's FindGTest since 3.23.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Patch-Block: cmake
+---
+ CMakeScripts/UnitTest.cmake | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/CMakeScripts/UnitTest.cmake b/CMakeScripts/UnitTest.cmake
+index db21c74dc56f6b074ad04bcf1a7a5b167ac4525a..e3fbd1be1b857e200e0d01bf914e878f2757f9b0 100644
+--- a/CMakeScripts/UnitTest.cmake
++++ b/CMakeScripts/UnitTest.cmake
+@@ -52,7 +52,11 @@ function(add_unit_test test_name)
+ 
+     make_target_unit_testable(${test_name})
+ 
+-    target_link_libraries(${test_name} GTest::gtest GTest::gmock GTest::gmock_main ${ARG_EXTRA_LIBS})
++    # gmock_main brings gmock and gtest. With MSVC, googletest builds gmock and
++    # gmock_main each with a copy of gtest of their own; linking gtest or gmock
++    # as well would register the tests and report gmock's failures elsewhere
++    # than where gmock_main's main() runs them.
++    target_link_libraries(${test_name} GTest::gmock_main ${ARG_EXTRA_LIBS})
+     add_test(NAME ${test_name} COMMAND ${test_name})
+     add_dependencies(unit_tests ${test_name} ${ARG_EXTRA_LIBS})
+ 
