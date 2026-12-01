@@ -211,4 +211,5 @@ From the review after M15: the developer path needs one obvious entry point that
 ### M19 – Patch series in three blocks
 
 - The superproject series is regrouped into portable source fixes, MSVC support in CMake, and the vcpkg integration (follow-ups folded in), with `cmake/debug-libraries.cmake` moving into the series.
+- `export-patches.ps1` writes unnumbered subjects (`git format-patch --no-numbered`: `[PATCH]` instead of `[PATCH 01/40]`), so adding or removing a patch no longer rewrites every file of the series. The file names keep their numbers, and `git am` strips the prefix either way, so the applied commits stay the same.
 - *Done:* the regrouped series gives the same tree as the old one in the superproject and every submodule; both Ninja presets build, and the tests show only the known failures.
