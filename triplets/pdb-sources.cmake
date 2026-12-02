@@ -7,7 +7,7 @@
 # (--clean-after-build) and never restores them from a binary cache, so this
 # packs the files that the package's debug information names into
 # share/<port>/pdb-sources.tar.xz, with paths relative to the buildtrees
-# folder. scripts/setup-dev.ps1 unpacks them there on a developer's machine.
+# folder. setup.ps1 unpacks them there on a developer's machine.
 # That only works with the same vcpkg root everywhere, so a build below any
 # other root fails: a package with other paths must never reach a binary cache
 # under the same ABI.
@@ -42,7 +42,7 @@ set(z_ink_srctool "${z_ink_kits}/Debuggers/x64/srcsrv/srctool.exe")
 file(GLOB_RECURSE z_ink_pdbs "${CURRENT_PACKAGES_DIR}/*.pdb")
 file(GLOB_RECURSE z_ink_libs "${CURRENT_PACKAGES_DIR}/*.lib")
 if(z_ink_pdbs AND NOT EXISTS "${z_ink_srctool}")
-    message(FATAL_ERROR "${z_ink_srctool} not found: install the Debugging Tools for Windows (scripts/bootstrap.ps1).")
+    message(FATAL_ERROR "${z_ink_srctool} not found: install the Debugging Tools for Windows (scripts/provision-build-machine.ps1).")
 endif()
 
 # Candidate paths, each from the prefix "c:/ink-vcpkg/buildtrees/<port>/" on.

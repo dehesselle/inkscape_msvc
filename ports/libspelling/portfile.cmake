@@ -30,7 +30,7 @@ set(msvc_link "${vc_tools_dir}/bin/Hostx64/x64/link.exe")
 if(NOT EXISTS "${clang_cl}")
     message(FATAL_ERROR "libspelling builds with clang-cl, which is not in ${vc_dir}. "
         "Add the Visual Studio component \"C++ Clang Compiler for Windows\" "
-        "(Microsoft.VisualStudio.Component.VC.Llvm.Clang); scripts/bootstrap.ps1 does.")
+        "(Microsoft.VisualStudio.Component.VC.Llvm.Clang); scripts/provision-build-machine.ps1 does.")
 endif()
 set(VCPKG_CHAINLOAD_TOOLCHAIN_FILE "${CURRENT_BUILDTREES_DIR}/clang-cl-toolchain.cmake")
 # libspelling turns -Wundef into an error, and GLib's headers test __GNUC__,
