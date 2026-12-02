@@ -20,7 +20,7 @@ After the one-job rerun (`tests\run-inkscape-ctest.ps1 -Jobs 1 -CtestArguments -
 
 - CLI tests that write the same output files fail now and then under `ctest --parallel`, among them `cli_preserve-text_eps_build`, `cli_export-with-filters_eps_build` and the CapyPDF export `cli_pdfoutput-02-test-fills-build` (which crashed with 0xC0000409 in a parallel run and passed alone). Rerun the failures with one job.
 - `test_sp-object-tags` hung once in a parallel run (one of six machines; 0.06 s of CPU in 5 minutes, killed by ctest's 300 s timeout) and passed alone in 0.1 s.
-- `render_test-peppercarrot-text` in Debug runs close to ctest's 300 s timeout (237 s on 16 vCPUs; once 613 s for the export alone). It doesn't hang: the render threads are busy in the morphology filter, where every `std::deque::emplace_back` of the Debug STL orphans iterators under a global lock. RelWithDebInfo takes 2.5 s.
+- `render_test-peppercarrot-text` in Debug runs close to ctest's 300 s timeout or beyond it (237 s on 16 vCPUs; once 613 s for the export alone; on an Exoscale `cpu.huge` it timed out in the parallel run and in the one-job rerun, and passed alone with `--timeout 900` in 628 s). It doesn't hang: the render threads are busy in the morphology filter, where every `std::deque::emplace_back` of the Debug STL orphans iterators under a global lock. RelWithDebInfo takes 2.5 s.
 
 ## Visual Studio solution (`msvc-vs`)
 

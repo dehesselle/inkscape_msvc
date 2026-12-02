@@ -1,7 +1,7 @@
 {
   "name": "libjxl",
-  "version-semver": "0.12.0",
-  "description": "JPEG XL image format reference implementation. inkscape_msvc overlay of the upstream port at baseline 9eec002d (2026.10.16): adds the gdk-pixbuf feature, the loader plugin, which builds with MSVC too, into lib/gdk-pixbuf-2.0 below the package.",
+  "version-semver": "0.13.0",
+  "description": "JPEG XL image format reference implementation. inkscape_msvc overlay of the upstream port at baseline d7174ea7 (2026.12.02): adds the gdk-pixbuf feature, the loader plugin, which builds with MSVC too, into lib/gdk-pixbuf-2.0 below the package.",
   "homepage": "https://github.com/libjxl/libjxl",
   "license": "BSD-3-Clause",
   "dependencies": [
@@ -26,8 +26,7 @@
       "dependencies": [
         "giflib",
         "libjpeg-turbo",
-        "libpng",
-        "zlib"
+        "libpng"
       ]
     }
   }

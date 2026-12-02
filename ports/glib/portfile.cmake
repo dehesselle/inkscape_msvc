@@ -10,7 +10,7 @@ vcpkg_download_distfile(GLIB_ARCHIVE
         "https://download.gnome.org/sources/${PORT}/${VERSION_MAJOR_MINOR}/${PORT}-${VERSION}.tar.xz"
         "https://www.mirrorservice.org/sites/ftp.gnome.org/pub/GNOME/sources/${PORT}/${VERSION_MAJOR_MINOR}/${PORT}-${VERSION}.tar.xz"
     FILENAME "${PORT}-${VERSION}.tar.xz"
-    SHA512 5ca18b4e89d0efef40d6921c33903cad242ac664e4125e8161fa7d0f0c9c65c9a7ff61d9e3ac3eb7b780b7e113392a87d12b402000f8af76b8050ddae26d0a01
+    SHA512 a696dff41555d67fba4dd9f9105253886394852b2f4f654e016da87d3c0986592c6994dee3ba6c788c73769814dc5a22fec507145d54612298215144f3397dbf
 )
 
 vcpkg_extract_source_archive(SOURCE_PATH
@@ -109,7 +109,8 @@ endif()
 # inkscape_msvc: keep the debug gspawn helpers in debug/tools/glib. GLib passes
 # C runtime file descriptors to the helper, so a debug GLib (debug CRT) needs a
 # helper built against the debug CRT; with the release helper, spawning fails
-# with "Failed to read from child pipe (EOF)". AUTO_CLEAN below deletes them.
+# with "Failed to read from child pipe (EOF)". vcpkg_clean_executables_in_bin
+# below deletes them.
 if(VCPKG_TARGET_IS_WINDOWS AND NOT VCPKG_BUILD_TYPE)
     foreach(helper IN LISTS GLIB_TOOLS)
         if(helper MATCHES "^gspawn-")
@@ -123,7 +124,13 @@ if(VCPKG_TARGET_IS_WINDOWS AND NOT VCPKG_BUILD_TYPE)
     endforeach()
 endif()
 
-vcpkg_copy_tools(TOOL_NAMES ${GLIB_TOOLS} AUTO_CLEAN)
+vcpkg_copy_tools(TOOL_NAMES ${GLIB_TOOLS})
+if(NOT VCPKG_BUILD_TYPE OR VCPKG_BUILD_TYPE STREQUAL "debug")
+    vcpkg_copy_tools(TOOL_NAMES gio-querymodules
+                     SEARCH_DIR "${CURRENT_PACKAGES_DIR}/debug/bin"
+                     DESTINATION "${CURRENT_PACKAGES_DIR}/debug/tools/${PORT}")
+endif()
+vcpkg_clean_executables_in_bin(FILE_NAMES ${GLIB_TOOLS})
 
 vcpkg_fixup_pkgconfig()
 

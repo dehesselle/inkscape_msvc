@@ -1,7 +1,7 @@
 {
   "name": "cairomm",
   "version": "1.19.1",
-  "description": "A C++ wrapper for the cairo graphics library. inkscape_msvc overlay of the upstream port at baseline 9eec002d (2026.10.16): fixes the Cflags of the installed .pc files, which point to include directories that do not exist, and leaves the win32 headers (which include windows.h) out of cairomm.h, as cairomm 1.18 did.",
+  "description": "A C++ wrapper for the cairo graphics library. inkscape_msvc overlay of the upstream port at baseline d7174ea7 (2026.12.02): fixes the Cflags of the installed .pc files, which point to include directories that do not exist, and leaves the win32 headers (which include windows.h) out of cairomm.h, as cairomm 1.18 did.",
   "homepage": "https://www.cairographics.org",
   "license": "LGPL-2.0-only",
   "supports": "!xbox",

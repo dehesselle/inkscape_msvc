@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg-configuration.schema.json",
   "default-registry": {
     "kind": "builtin",
-    "baseline": "9eec002df1cd109f8f104cd966a763daf9751489"
+    "baseline": "d7174ea7ca8398c3aa270ce7d8e48470913fd71b"
   },
   "overlay-ports": [
     "./ports"

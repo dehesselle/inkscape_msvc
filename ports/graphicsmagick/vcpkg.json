@@ -1,8 +1,7 @@
 {
   "name": "graphicsmagick",
-  "version": "1.3.45",
-  "port-version": 1,
-  "description": "Image processing library. inkscape_msvc overlay of the upstream port at baseline 9eec002d (2026.10.16): built with configure and MSVC, the headers took two settings meant for GraphicsMagick's own Visual Studio projects. They tested WIN64, which only those projects define (MSVC defines _WIN64), so the 32-bit types were used, magick_uintptr_t truncated pointers and InitializeMagick crashed; and they assumed coder modules whenever _DLL (the /MD runtime) is defined, so no coder was registered and nothing could be read.",
+  "version": "1.3.49",
+  "description": "Image processing library. inkscape_msvc overlay of the upstream port at baseline d7174ea7 (2026.12.02): built with configure and MSVC, nt_base.h tests WIN64, which only GraphicsMagick's own Visual Studio projects define (MSVC defines _WIN64), so ssize_t was a 32-bit int.",
   "homepage": "http://www.graphicsmagick.org/",
   "license": "MIT",
   "dependencies": [

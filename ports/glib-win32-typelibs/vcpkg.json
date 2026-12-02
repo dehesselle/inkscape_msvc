@@ -1,6 +1,6 @@
 {
   "name": "glib-win32-typelibs",
-  "version": "2.90.0",
+  "version": "2.90.2",
   "description": "The GLibWin32-2.0 and GioWin32-2.0 introspection data of GLib (gir and typelib), which GLib's girepository loads with GLib and Gio on Windows; without them, every import of GLib or Gio in PyGObject prints a critical warning. Only GLib's own build generates them (-Dintrospection=enabled), and GLib cannot depend on gobject-introspection, which depends on GLib, so this port builds the sources of the glib port (same version and patches) again with introspection and installs nothing else: gobject-introspection keeps providing GLib, GObject, GModule and Gio. Release only.",
   "homepage": "https://www.gtk.org",
   "license": "LGPL-2.1-or-later",

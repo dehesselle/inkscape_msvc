@@ -1,7 +1,8 @@
 {
   "name": "poppler",
   "version": "26.4.0",
-  "description": "A PDF rendering library. inkscape_msvc overlay of the upstream port at baseline 9eec002d (2026.10.16): DLL builds are relocatable (ENABLE_RELOCATABLE), so poppler finds poppler-data in share/poppler relative to its DLL instead of at the absolute path of vcpkg's package folder.",
+  "port-version": 1,
+  "description": "A PDF rendering library. inkscape_msvc overlay of the upstream port at baseline d7174ea7 (2026.12.02): DLL builds are relocatable (ENABLE_RELOCATABLE), so poppler finds poppler-data in share/poppler relative to its DLL instead of at the absolute path of vcpkg's package folder.",
   "homepage": "https://poppler.freedesktop.org/",
   "license": "GPL-2.0-or-later",
   "supports": "!uwp & !xbox",
