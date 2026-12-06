@@ -91,10 +91,10 @@ index a78906c1ee03b536761a753b96e1b6fc6a91dfa8..b84d54ae4e70dc8e9743933901395871
  
  namespace Gio {
 diff --git a/src/ui/dialog/document-properties.cpp b/src/ui/dialog/document-properties.cpp
-index 0d2e70caf441bbd4ed5f905875b3ae385f95087f..c69bae20e3ba324c1322047438fb4c48fe4f9d4f 100644
+index 9c81b92aa01e937359a0a22fec1d3e7af59fc061..f89b50665b7e0e91f4fb1278721215cdd0fc4c3d 100644
 --- a/src/ui/dialog/document-properties.cpp
 +++ b/src/ui/dialog/document-properties.cpp
-@@ -1651,7 +1651,7 @@ void DocumentProperties::display_unit_change(const Inkscape::Util::Unit* doc_uni
+@@ -1650,7 +1650,7 @@ void DocumentProperties::display_unit_change(const Inkscape::Util::Unit* doc_uni
  
  namespace Widget {
  

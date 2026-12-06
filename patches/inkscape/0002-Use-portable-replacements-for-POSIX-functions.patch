@@ -31,7 +31,7 @@ Patch-Block: source
  16 files changed, 51 insertions(+), 15 deletions(-)
 
 diff --git a/src/colors/cms/profile.cpp b/src/colors/cms/profile.cpp
-index 6f408e8a2285f50e9743f2991c7bf54ddc548fc5..2bb87a5e7d27a5e601a97ee8c951bf667bb33559 100644
+index d8f56eda8a65b434615c1a496610c1cff5f6c273..fac9cafef635336de8550b1db386c66d6acf2a74 100644
 --- a/src/colors/cms/profile.cpp
 +++ b/src/colors/cms/profile.cpp
 @@ -18,7 +18,11 @@
@@ -46,7 +46,7 @@ index 6f408e8a2285f50e9743f2991c7bf54ddc548fc5..2bb87a5e7d27a5e601a97ee8c951bf66
  
  #include "util-string/string-convert.h"
  
-@@ -271,12 +275,12 @@ bool Profile::isIccFile(std::string const &filepath)
+@@ -283,12 +287,12 @@ bool Profile::isIccFile(std::string const &filepath)
      if (g_stat(filepath.c_str(), &st) == 0 && st.st_size > 128) {
          // 0-3 == size
          // 36-39 == 'acsp' 0x61637370
@@ -62,7 +62,7 @@ index 6f408e8a2285f50e9743f2991c7bf54ddc548fc5..2bb87a5e7d27a5e601a97ee8c951bf66
                  size_t calcSize = (scratch[0] << 24) | (scratch[1] << 16) | (scratch[2] << 8) | (scratch[3]);
                  if (calcSize > 128 && calcSize <= static_cast<size_t>(st.st_size)) {
 diff --git a/src/colors/manager.cpp b/src/colors/manager.cpp
-index 99c301b06e72089dc861dc6e54edb35b7fb45660..169b39ae1fd58024efd4cc34695a9d38f5476114 100644
+index 5da02a8ce98b0d55645f74a4a1dad5e207c5b96e..68f0db64770e29137d128f724e492b908f08d000 100644
 --- a/src/colors/manager.cpp
 +++ b/src/colors/manager.cpp
 @@ -37,6 +37,11 @@
@@ -76,13 +76,13 @@ index 99c301b06e72089dc861dc6e54edb35b7fb45660..169b39ae1fd58024efd4cc34695a9d38
 +
  Manager::Manager()
  {
-     // Regular SVG 1.1 Colors
+     // SVG 1.1, Color module 4 and 5 support (can be output as CSS string)
 diff --git a/src/colors/manager.h b/src/colors/manager.h
-index 1d4fd8b87f3c7258f02054eb3c3701719f7d88ae..14246d413361d74adf2b067b07b65afc5d887cfe 100644
+index df6a962c6876d4b6ada994fd920c6001aa9f0f74..f06a2a57a825912c0085eee7c218de8edbd36f19 100644
 --- a/src/colors/manager.h
 +++ b/src/colors/manager.h
-@@ -58,9 +58,7 @@ private:
-     std::vector<std::shared_ptr<Space::AnySpace>> _spaces;
+@@ -92,9 +92,7 @@ private:
+     std::vector<std::shared_ptr<Picker>> _pickers;
  
      struct cmpCaseInsensitive {
 -        bool operator()(const std::string& a, const std::string& b) const {

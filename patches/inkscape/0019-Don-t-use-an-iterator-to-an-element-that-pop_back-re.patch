@@ -38,10 +38,10 @@ index ce4e007678d17b94ff169999967772b9c60033d6..70c38cda5fe17f1a572b68cbc90cea94
                      ++it;
                  }
 diff --git a/src/object/sp-item.cpp b/src/object/sp-item.cpp
-index c48cf2f58a712b737fd480b24a04bfd32eba51b8..060be353179e9d4727932e0b1f61b17db776e689 100644
+index 394911dadc9646d20fd8434699a7c0b95acb46b8..d6326859c5da7c79522c4cae564f479aaa4cc0bc 100644
 --- a/src/object/sp-item.cpp
 +++ b/src/object/sp-item.cpp
-@@ -1348,6 +1348,11 @@ void SPItem::invoke_hide(unsigned key)
+@@ -1350,6 +1350,11 @@ void SPItem::invoke_hide(unsigned key)
  
              v.drawingitem.reset();
  

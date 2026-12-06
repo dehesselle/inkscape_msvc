@@ -12,6 +12,10 @@ Subject: [PATCH] Replace GNU extensions with standard C++
   the EMF/WMF output, (std::vector<...>){} and an array literal in the
   preferences dialog (std::to_array).
 - __PRETTY_FUNCTION__: use G_STRFUNC.
+- Preprocessor directives in the arguments of a macro, which GCC and
+  Clang accept, but the standard leaves undefined: the LittleCMS
+  version check in an EXPECT_TRUE of cms-transform-surface-test.
+  Initialize the expected values before the macro.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Patch-Block: source
@@ -28,7 +32,8 @@ Patch-Block: source
  src/ui/snapshot-utils.h                              |  6 +++---
  src/ui/widget/imagetoggler.cpp                       |  2 +-
  src/util/font-collections.cpp                        |  4 ++--
- 12 files changed, 36 insertions(+), 35 deletions(-)
+ testfiles/src/colors/cms-transform-surface-test.cpp  |  5 +++--
+ 13 files changed, 39 insertions(+), 37 deletions(-)
 
 diff --git a/src/extension/internal/emf-print.cpp b/src/extension/internal/emf-print.cpp
 index 132f2a40958edd9907e48cd4a3315813a78b27eb..aac81055ee475888edd5c62a44f83cb9f9efa1da 100644
@@ -229,7 +234,7 @@ index f09f163a232aa848967b7d48218ef2c983db6680..3bbe790ca6a6b1ec7cc0af85088fad34
  
  
 diff --git a/src/ui/dialog/inkscape-preferences.cpp b/src/ui/dialog/inkscape-preferences.cpp
-index 197260f8f31cfbf8f44fa97eb44cd172021522f4..a8b8fb46da559cdb1009d82c3757babd2ea3be2d 100644
+index 0ffcd2ad9487e2eae74bef164756169594b4016c..846e4cce7f944aca4538c4b2b0ee86706739b067 100644
 --- a/src/ui/dialog/inkscape-preferences.cpp
 +++ b/src/ui/dialog/inkscape-preferences.cpp
 @@ -20,6 +20,7 @@
@@ -317,3 +322,25 @@ index 91c190a7944718e45b84e7e0a65dcb089594cf8d..993eb941e71e12772457ad564e5e004e
  
      // Step 3: Recursively read the contents of the files,
      // and load the collections into the map.
+diff --git a/testfiles/src/colors/cms-transform-surface-test.cpp b/testfiles/src/colors/cms-transform-surface-test.cpp
+index 48e943cf0eca0d3bfbb317157307d96858ee1bdf..ab319c5aad6069569398f2447fef5cd9e40d26db 100644
+--- a/testfiles/src/colors/cms-transform-surface-test.cpp
++++ b/testfiles/src/colors/cms-transform-surface-test.cpp
+@@ -160,14 +160,15 @@ TEST(ColorsCmsTransformSurface, TransformCMYKToRGB)
+     std::vector<float> out(img.size() - 4, 0.0);
+     tr.do_transform(2, 2, img.data(), out.data());
+ 
+-    EXPECT_TRUE(VectorIsNear(out, {
++    static const std::vector<float> expected = {
+ #if LCMS_VERSION >= 2180
+        -1.063, 0.529, 0.6,   0.5,   0.168, 0.161, 0.163, 0,
+ #else
+        -1.053, 0.529, 0.6,   0.5,   0.172, 0.161, 0.163, 0,
+ #endif
+         0.659, 0.667, 0.677, 0.5,   0.667, 0.644, 0.639, 0.2
+-    }, 0.001));
++    };
++    EXPECT_TRUE(VectorIsNear(out, expected, 0.001));
+ 
+ }
+ 
